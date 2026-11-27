@@ -89,10 +89,10 @@
     content: ''; position: absolute; left: 8px; top: 2px; width: 7px; height: 14px;
     border: solid #14171c; border-width: 0 3px 3px 0; transform: rotate(45deg);
   }
-   .item.off span { color: #6b717b; font-style: italic; }
+  .item.off span { color: #6b717b; font-style: italic; }
   .off-label { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; font-size: 13px; color: #8b919b; cursor: pointer; }
   .off-label input { width: 22px; height: 22px; accent-color: #d63a2f; }
- .item.done span { color: #6b717b; text-decoration: line-through; }
+  .item.done span { color: #6b717b; text-decoration: line-through; }
   .del { background: none; border: none; color: #6b717b; font-size: 22px; padding: 4px 8px; cursor: pointer; }
 
   .add-row { display: flex; gap: 8px; margin-top: 10px; }
@@ -142,6 +142,10 @@
   .cols .col-title { text-align: center; font-size: 15px; letter-spacing: 3px; margin-bottom: 4px; color: #8b919b; }
   .hist-row { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid #242932; font-size: 16px; }
   .hist-row small { color: #8b919b; }
+  .hist-row.clickable { cursor: pointer; }
+  .hist-row.clickable:active { background: #1b1f26; }
+  .ecart-neg { color: #d63a2f; }
+  .ecart-pos { color: #3c9a5f; }
 
   .suivi-section { margin: 0 0 26px; }
   .suivi-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin: 10px 0 14px; }
@@ -151,6 +155,7 @@
   .suivi-entry { padding: 10px 4px; border-bottom: 1px solid #2a2f38; line-height: 1.7; }
   .suivi-entry strong { letter-spacing: 1px; }
   .suivi-entry .del { float: right; }
+
   .print-only { display: none; }
   @media print {
     body { background: #fff; color: #000; padding: 0; font-family: Arial, sans-serif; }
@@ -163,9 +168,6 @@
     .print-only th, .print-only td { border: 1px solid #000; padding: 8px; text-align: left; }
     .print-only td.r, .print-only th.r { text-align: right; }
     .print-only .tot { font-size: 18px; font-weight: bold; margin-top: 16px; text-align: right; }
-    .hottes-form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .hottes-form input { padding: 8px; border: 1px solid #d0d4da; border-radius: 6px; font-size: 14px; }
-  .hottes-form input[type="text"] { flex: 1 1 180px; } 
   }
 </style>
 </head>
@@ -197,915 +199,393 @@
 <div class="print-only" id="printArea"></div>
 
 <script>
-const KEY = 'brutbutcher_checklist_v8';
-const PIN = '0109';
-const INV_KEY = 'brutbutcher_inventaire_v1';
-const CA_KEY = 'brutbutcher_ca_v1';
-const SUIVI_KEY = 'brutbutcher_suivi_v1';
-const SUIVI_NAME = 'Suivi Huile & Frigos';
-const CAISSE_NAME = 'Caisse';
-const INVENTAIRE_NAME = 'Inventaire';
- const FORMULES_NAME = 'CA JOUR';
-const CA_NAME = 'CA';
-let editing = false;
+/* ===== CONSTANTES ===== */
+const STORAGE_KEY = 'brutButcherData';
+const LOCK_KEY = 'brutButcherLock';
+const PIN_CODE = '1234';
 
-const defaultData = {
-  active: 0,
-  tabs: [
-    { name: 'Mise en route', cats: [
-      { name: 'Gaz', items: [ { t: 'Bonbonne de propane 13kg X2', c: false } ]},
-      { name: "Distributeur d'eau", items: [ { t: 'Remplissage du bidon de 20L', c: false } ]},
-      { name: 'Électricité', items: [
-        { t: 'Rallonge électrique', c: false },
-        { t: 'Groupe électrogène', c: false },
-        { t: 'Bidon pour groupe électrogène sans plomb', c: false }
-      ]}
-    ]},
-    { name: INVENTAIRE_NAME, cats: [], inventaire: true },
-    { name: 'Équipement', cats: [
-      { name: 'Trancheuses', items: [
-        { t: 'Bloc de découpe 1', c: false },
-        { t: 'Bloc de découpe 2', c: false },
-        { t: 'Lame X2', c: false }
-      ]},
-      { name: 'Plancha', items: [
-        { t: 'Spatule', c: false },
-        { t: 'Grattoir', c: false }
-      ]},
-      { name: 'Friteuse', items: [
-        { t: 'Panier à frites', c: false },
-        { t: 'Bac à frites 1', c: false },
-        { t: 'Bac à frites 2', c: false }
-      ]},
-      { name: 'Découpe', items: [
-        { t: 'Planche à découper', c: false },
-        { t: 'Couteau', c: false }
-      ]},
-      { name: 'Comptoir', items: [
-        { t: 'Maintien chaud', c: false },
-        { t: 'Bac pour sauce X2', c: false }
-      ]}
-    ]},
-    { name: 'Mise en place', cats: [
-      { name: 'Food', items: [
-        { t: 'Frite', c: false },
-        { t: 'Pavé', c: false },
-        { t: 'Cup sauce moutarde miel', c: false },
-        { t: 'Cup sauce ketchups', c: false },
-        { t: 'Cup sauce mayonnaise', c: false },
-        { t: 'Gros sel', c: false },
-        { t: 'Sel fin', c: false },
-        { t: 'Poivre', c: false }
-      ]},
-      { name: 'POPF', items: [
-        { t: 'Fond GM', c: false },
-        { t: 'Pince', c: false },
-        { t: 'Serviette', c: false }
-      ]},
-      { name: 'Devanture', items: [ { t: 'Affiche prix X2', c: false } ]}
-    ]},
-    { name: 'Propreté', cats: [
-      { name: 'Nettoyage', items: [
-        { t: 'Lavette', c: false },
-        { t: 'Spray alimentaire', c: false },
-        { t: 'Dégraissant', c: false },
-        { t: 'Kitchen pro', c: false }
-      ]},
-      { name: 'Équipement de propreté', items: [
-        { t: 'Poubelle 1', c: false },
-        { t: 'Poubelle 2', c: false },
-        { t: 'Sac poubelle', c: false },
-        { t: 'Balai + pelle', c: false },
-        { t: 'Rouleau d\'essuie-tout x4', c: false }
-      ]}
-    ]},
-    { name: 'Formulaire', cats: [
-      { name: 'BookFoodtruck', items: [
-        { t: 'Température des deux frigos', c: false },
-        { t: 'Polarité des deux friteuses', c: false },
-        { t: 'Température des deux friteuses', c: false }
-      ]},
-      { name: 'Open caisse', items: [
-        { t: 'Comptage billet + pièce', c: false },
-        { t: 'Mise en route des deux TPE', c: false },
-        { t: 'Rouleau TPE', c: false },
-        { t: 'Chargeur TPE', c: false }
-      ]}
-    ]},
-    { name: CAISSE_NAME, cats: [], caisse: true },
-    { name: SUIVI_NAME, cats: [], suivi: true },
-    { name: FORMULES_NAME, cats: [], formules: true },
-    { name: CA_NAME, cats: [], ca: true }
-  ]
+const DEFAULT_TABS = [
+  { id: 'inventaire', name: 'Inventaire', type: 'inventory' },
+  { id: 'caisse', name: 'Caisse', type: 'caisse' },
+  { id: 'suivi', name: 'Suivi', type: 'suivi' },
+  { id: 'ca', name: 'CA', type: 'ca' },
+  { id: 'revenu', name: 'Revenu', type: 'revenu' }
+];
+
+const DEFAULT_INVENTORY = {
+  'Viandes': ['Bœuf haché', 'Poulet', 'Bacon', 'Steak'],
+  'Pains': ['Pains burger', 'Pains hot-dog'],
+  'Frites': ['Frites surgelées', 'Frites maison']
 };
 
-/* Inventaire : articles et unité */
-const INV_ITEMS = [
-  { id: 'frites', label: 'Frites', unit: 'kg', step: '0.1' },
-  { id: 'pave', label: 'Pavé', unit: '', step: '1' },
-  { id: 'cup_mayo', label: 'Cup sauce mayonnaise', unit: '', step: '1' },
-  { id: 'cup_ketchup', label: 'Cup sauce ketchup', unit: '', step: '1' },
-  { id: 'cup_moutarde', label: 'Cup sauce moutarde / miel', unit: '', step: '1' },
-  { id: 'pince', label: 'Pince', unit: '', step: '1' },
-  { id: 'serviette', label: 'Serviette', unit: '', step: '1' }
-];
-const CRA_ITEMS = [
-  { id: 'pave_frites', label: 'Pavé frites', prix: 15 },
-  { id: 'grandes_frites', label: 'Grandes frites', prix: 6 }
+const DEFAULT_CAISSE_PRODUCTS = [
+  { name: 'Burger', price: 8 },
+  { name: 'Cheeseburger', price: 9 },
+  { name: 'Frites', price: 3 },
+  { name: 'Boisson', price: 2 }
 ];
 
-const DENOMS = [
-  { label: '1 centime', v: 0.01 }, { label: '2 centimes', v: 0.02 },
-  { label: '5 centimes', v: 0.05 }, { label: '10 centimes', v: 0.10 },
-  { label: '20 centimes', v: 0.20 }, { label: '50 centimes', v: 0.50 },
-  { label: '1 €', v: 1 }, { label: '2 €', v: 2 },
-  { label: 'Billet 5 €', v: 5 }, { label: 'Billet 10 €', v: 10 },
-  { label: 'Billet 20 €', v: 20 }, { label: 'Billet 50 €', v: 50 },
-  { label: 'Billet 100 €', v: 100 }
-];
-const OFFERT_ITEMS = [
-  { id: 'pave_frites', label: 'Pavés frites offerts' },
-  { id: 'grandes_frites', label: 'Grandes frites offertes' }
-];
-function offertQty(id) {
-  return parseInt(data.caisseOfferts[id]) || 0;
-}
-let data;
-try { data = JSON.parse(localStorage.getItem(KEY)) || defaultData; }
-catch (e) { data = defaultData; }
-if (!data.caisseQty) data.caisseQty = {};
-if (!data.caisseOfferts) data.caisseOfferts = {};
-/* Données inventaire et CA, séparées pour ne pas être effacées par "Réinitialiser" */
-let inv;
-try { inv = JSON.parse(localStorage.getItem(INV_KEY)) || {}; } catch (e) { inv = {}; }
-if (!inv.debut) inv.debut = {};
-if (!inv.fin) inv.fin = {};
-if (!inv.cra) inv.cra = {};
-if (!inv.evenement) inv.evenement = { nom: '', date: '' };
+const state = loadState();
+let editing = localStorage.getItem(LOCK_KEY) === 'unlocked';
+let currentTab = state.tabs[0].id;
 
-let caHist;
-try { caHist = JSON.parse(localStorage.getItem(CA_KEY)) || []; } catch (e) { caHist = []; }
-
-/* Suivi opérationnel séparé : non affecté par la réinitialisation checklist */
-let suivi;
-try { suivi = JSON.parse(localStorage.getItem(SUIVI_KEY)) || {}; } catch (e) { suivi = {}; }
-if (!Array.isArray(suivi.vidanges)) suivi.vidanges = [];
-if (!Array.isArray(suivi.polarite)) suivi.polarite = [];
-if (!Array.isArray(suivi.frigos)) suivi.frigos = [];
-if (!Array.isArray(suivi.hottes)) suivi.hottes = [];
-function saveSuivi() { localStorage.setItem(SUIVI_KEY, JSON.stringify(suivi)); }
-
-// Complète une checklist déjà enregistrée sans remplacer les données existantes.
-function ensureChecklistItem(tabName, categoryName, label) {
-  const tab = data.tabs.find(t => t.name === tabName);
-  if (!tab) return;
-  let cat = tab.cats.find(c => c.name === categoryName);
-  if (!cat) { cat = { name: categoryName, items: [] }; tab.cats.push(cat); }
-  if (!cat.items.some(i => i.t === label)) cat.items.push({ t: label, c: false });
-}
-ensureChecklistItem('Équipement', 'Friteuse', 'Huile 10 kilos');
-ensureChecklistItem('Formulaire', 'Open caisse', 'Rouleau TPE');
-ensureChecklistItem('Formulaire', 'Open caisse', 'Chargeur TPE');
- if (!data.tabs.some(t => t.formules || t.name === FORMULES_NAME)) {
-  const caIndex = data.tabs.findIndex(t => t.ca || t.name === CA_NAME);
-  data.tabs.splice(caIndex < 0 ? data.tabs.length : caIndex, 0, { name: FORMULES_NAME, cats: [], formules: true });
-  save();
-}
-const formulesTab = data.tabs.find(t => t.formules);
-if (formulesTab && formulesTab.name !== FORMULES_NAME) {
-  formulesTab.name = FORMULES_NAME;
-  save();
-}
-if (!data.tabs.some(t => t.suivi || t.name === SUIVI_NAME)) {
-  const caIndex = data.tabs.findIndex(t => t.ca || t.name === CA_NAME);
-  data.tabs.splice(caIndex < 0 ? data.tabs.length : caIndex, 0, { name: SUIVI_NAME, cats: [], suivi: true });
-  save();
-} else {
-  const suiviTab = data.tabs.find(t => t.suivi || t.name === SUIVI_NAME);
-  suiviTab.suivi = true; suiviTab.name = SUIVI_NAME;
-  const caIndex = data.tabs.findIndex(t => t.ca || t.name === CA_NAME);
-  const suiviIndex = data.tabs.indexOf(suiviTab);
-  if (caIndex >= 0 && suiviIndex > caIndex) {
-    data.tabs.splice(suiviIndex, 1); data.tabs.splice(caIndex, 0, suiviTab);
-  }
-  save();
-}
-
-function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
-function saveInv() { localStorage.setItem(INV_KEY, JSON.stringify(inv)); }
-function saveCA() { localStorage.setItem(CA_KEY, JSON.stringify(caHist)); }
-function esc(s) {
-  return String(s).replace(/[&<>"]/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
-}
-
-function eur(n) { return n.toFixed(2).replace('.', ',') + ' €'; }
-function num(x) { return parseFloat(x) || 0; }
-
-function caisseTotal() {
-  let tot = 0;
-  DENOMS.forEach((d, i) => { tot += (parseInt(data.caisseQty[i]) || 0) * d.v; });
-  return Math.round(tot * 100) / 100;
-}
-
-/* CRA : chiffre d'affaires de la prestation */
-function craTotal() {
-  let tot = 0;
-  CRA_ITEMS.forEach(c => { tot += num(inv.cra[c.id]) * c.prix; });
-  return Math.round(tot * 100) / 100;
-}
-
-/* Verrouillage */
-function updateLockUI() {
-  document.body.classList.toggle('editing', editing);
-  const lb = document.getElementById('lockBtn');
-  lb.textContent = editing ? '🔓' : '🔒';
-  lb.classList.toggle('on', editing);
-}
-document.getElementById('lockBtn').onclick = () => {
-  if (editing) {
-    editing = false;
-    updateLockUI(); render();
-  } else {
-    const code = prompt('Code pour passer en mode édition :');
-    if (code === null) return;
-    if (code === PIN) {
-      editing = true;
-      updateLockUI(); render();
-    } else {
-      alert('Code incorrect.');
+/* ===== STOCKAGE ===== */
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Object.assign(defaultState(), parsed);
     }
-  }
-};
-
-function renderTabs() {
-  const tabsEl = document.getElementById('tabs');
-  tabsEl.innerHTML = '';
-  data.tabs.forEach((t, i) => {
-    const b = document.createElement('button');
-    b.className = 'tab' + (i === data.active ? ' active' : '');
-    b.textContent = t.name;
-    b.onclick = () => { data.active = i; save(); render(); };
-    b.ondblclick = () => {
-      if (!editing) return;
-      const n = prompt("Renommer l'onglet :", t.name);
-      if (n && n.trim()) { t.name = n.trim(); save(); render(); }
-    };
-    tabsEl.appendChild(b);
-  });
-  if (editing) {
-    const add = document.createElement('button');
-    add.className = 'tab add'; add.textContent = '+';
-    add.onclick = () => {
-      const n = prompt('Nom du nouvel onglet :');
-      if (n && n.trim()) {
-        data.tabs.push({ name: n.trim(), cats: [] });
-        data.active = data.tabs.length - 1; save(); render();
-      }
-    };
-    tabsEl.appendChild(add);
-  }
+  } catch (e) { console.error(e); }
+  return defaultState();
 }
 
-/* ===== Onglet INVENTAIRE ===== */
-function renderCaisse() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
-  const content = document.getElementById('content');
-  content.innerHTML = '';
-  const wrap = document.createElement('div');
-  wrap.className = 'cat';
-  wrap.innerHTML = '<div class="cat-title"><h3>Comptage de la caisse</h3></div>';
-  content.appendChild(wrap);
-
-  DENOMS.forEach((d, i) => {
-    const row = document.createElement('div');
-    row.className = 'caisse-row';
-    const q = parseInt(data.caisseQty[i]) || 0;
-    row.innerHTML =
-      '<span class="lbl">' + esc(d.label) + '</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (q || '') + '">';
-    const inp = row.querySelector('input');
-    inp.oninput = () => {
-      data.caisseQty[i] = Math.max(0, parseInt(inp.value) || 0);
-      document.getElementById('totalVal').textContent = eur(caisseTotal());
-      save();
-    };
-    wrap.appendChild(row);
-  });
-
-  const total = document.createElement('div');
-  total.className = 'total-box';
-  total.innerHTML = '<span>Total</span><strong id="totalVal">' + eur(caisseTotal()) + '</strong>';
-  content.appendChild(total);
-  const act = document.createElement('div');
-  act.className = 'actions';
-  act.innerHTML =
-    '<button class="btn" id="pdfBtn">Générer le PDF</button>' +
-    '<button class="btn ghost" id="clearCaisse">Remettre à zéro</button>';
-  content.appendChild(act);
-
-  document.getElementById('pdfBtn').onclick = generateCaissePDF;
-  document.getElementById('clearCaisse').onclick = () => {
-    if (confirm('Remettre toute la caisse à zéro ?')) {
-          data.caisseQty = {};
-      save(); render(); 
-    }
+function defaultState() {
+  return {
+    tabs: JSON.parse(JSON.stringify(DEFAULT_TABS)),
+    inventory: JSON.parse(JSON.stringify(DEFAULT_INVENTORY)),
+    checked: {},
+    caisseProducts: JSON.parse(JSON.stringify(DEFAULT_CAISSE_PRODUCTS)),
+    caisseData: {},
+    suivi: { vidanges: [], nettoyages: [], temperatures: [], cra: [], reunions: [] },
+    ca: [],
+    revenu: []
   };
 }
-function renderInventaire() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
-  const content = document.getElementById('content');
-  content.innerHTML = '';
 
-  const ev = document.createElement('div');
-  ev.className = 'cat';
-  ev.innerHTML =
-    '<div class="cat-title"><h3>Événement</h3></div>' +
-    '<div class="caisse-row"><span class="lbl">Nom</span><input class="txt-input" id="evNom" value="' + htmlEscape(inv.evenement.nom) + '"></div>' +
-    '<div class="caisse-row"><span class="lbl">Date</span><input type="date" class="txt-input" id="evDate" value="' + htmlEscape(inv.evenement.date) + '"></div>';
-  content.appendChild(ev);
-  document.getElementById('evNom').oninput = e => { inv.evenement.nom = e.target.value; saveInv(); };
-  document.getElementById('evDate').oninput = e => { inv.evenement.date = e.target.value; saveInv(); };
-
-  const t1 = document.createElement('div');
-  t1.className = 'section-title';
-  t1.textContent = 'Inventaire';
-  content.appendChild(t1);
-  const head = document.createElement('div');
-  head.className = 'cols';
-  head.innerHTML = '<div class="col-title">Article</div><div class="col-title">Début</div><div class="col-title">Fin</div>';
-  content.appendChild(head);
-
-  INV_ITEMS.forEach(it => {
-    const row = document.createElement('div');
-    row.className = 'inv-row';
-    row.innerHTML =
-      '<span class="lbl">' + esc(it.label) + (it.unit ? ' (' + it.unit + ')' : '') + '</span>' +
-      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Début" value="' + (inv.debut[it.id] ?? '') + '" data-k="debut">' +
-      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Fin" value="' + (inv.fin[it.id] ?? '') + '" data-k="fin">';
-    row.querySelectorAll('input').forEach(inp => {
-      inp.oninput = () => { inv[inp.dataset.k][it.id] = inp.value; saveInv(); };
-    });
-    content.appendChild(row);
-  });
-
-  const t2 = document.createElement('div');
-  t2.className = 'section-title';
-  t2.textContent = 'CRA (formules vendues)';
-  content.appendChild(t2);
-
-  CRA_ITEMS.forEach(c => {
-    const row = document.createElement('div');
-    row.className = 'inv-row';
-    row.innerHTML =
-      '<span class="lbl">' + esc(c.label) + ' (' + c.prix + ' €)</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (inv.cra[c.id] ?? '') + '">';
-    row.querySelector('input').oninput = e => { inv.cra[c.id] = e.target.value; saveInv(); updateCraTotal(); };
-    content.appendChild(row);
-  });
-
-  const total = document.createElement('div');
-  total.className = 'total-box';
-  total.innerHTML = '<span>CA</span><strong id="craVal">' + eur(craTotal()) + '</strong>';
-  content.appendChild(total);
-
-  const act = document.createElement('div');
-  act.className = 'actions';
-  act.innerHTML =
-    '<button class="btn" id="pdfInv">Générer le PDF</button>' +
-    '<button class="btn ghost" id="saveCA">Enregistrer dans CA</button>' +
-    '<button class="btn ghost" id="resetService">Réinitialiser le service</button>';
-  content.appendChild(act);
-
-  document.getElementById('pdfInv').onclick = generateInventairePDF;
-  document.getElementById('saveCA').onclick = saveCAEntry;
-  document.getElementById('resetService').onclick = resetService;
-}
-function updateCraTotal() {
-  const el = document.getElementById('craVal');
-  if (el) el.textContent = eur(craTotal());
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-function restant(id) {
-  const d = num(inv.debut[id]);
-  const f = num(inv.fin[id]);
-  return d - f;
+/* ===== UTILITAIRES ===== */
+function htmlEscape(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&').replace(/</g, '<')
+    .replace(/>/g, '>').replace(/"/g, '"');
 }
 
-function generateInventairePDF() {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('fr-FR') + ' à ' +
-    now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const ev = inv.evenement.nom ? esc(inv.evenement.nom) : 'Événement non nommé';
-  const evDate = inv.evenement.date ? new Date(inv.evenement.date).toLocaleDateString('fr-FR') : '';
-
-  let rows = '';
-  INV_ITEMS.forEach(it => {
-    const d = inv.debut[it.id] ?? '';
-    const f = inv.fin[it.id] ?? '';
-    const r = restant(it.id);
-    rows += '<tr><td>' + esc(it.label) + (it.unit ? ' (' + it.unit + ')' : '') + '</td>' +
-      '<td class="r">' + (d === '' ? '-' : d) + '</td>' +
-      '<td class="r">' + (f === '' ? '-' : f) + '</td>' +
-      '<td class="r">' + (d === '' || f === '' ? '-' : r.toString().replace('.', ',')) + '</td></tr>';
-  });
-
-  let craRows = '';
-  CRA_ITEMS.forEach(c => {
-    const q = num(inv.cra[c.id]);
-    craRows += '<tr><td>' + esc(c.label) + ' (' + c.prix + ' €)</td><td class="r">' + q + '</td><td class="r">' + eur(q * c.prix) + '</td></tr>';
-  });
-
-  document.getElementById('printArea').innerHTML =
-    '<h1>Brut Butcher - Récapitulatif événement</h1>' +
-    '<p>' + ev + (evDate ? ' - ' + evDate : '') + '<br>Édité le ' + dateStr + '</p>' +
-    '<h2>Inventaire</h2>' +
-    '<table><thead><tr><th>Article</th><th class="r">Début</th><th class="r">Fin</th><th class="r">Restant</th></tr></thead>' +
-    '<tbody>' + rows + '</tbody></table>' +
-    '<h2>CRA</h2>' +
-    '<table><thead><tr><th>Formule</th><th class="r">Vendus</th><th class="r">Montant</th></tr></thead>' +
-    '<tbody>' + craRows + '</tbody></table>' +
-    '<div class="tot">CHIFFRE D\'AFFAIRES : ' + eur(craTotal()) + '</div>';
-  window.print();
-}
-
-/* Enregistre le CA de l'événement dans l'historique */
-function saveCAEntry() {
-  if (!inv.evenement.nom && !inv.evenement.date) {
-    alert("Renseignez le nom et la date de l'événement d'abord.");
-    return;
-  }
-  caHist.push({
-    nom: inv.evenement.nom || 'Sans nom',
-    date: inv.evenement.date || new Date().toISOString().slice(0, 10),
-    ca: craTotal()
-  });
-  saveCA();
-  alert('CA enregistré : ' + eur(craTotal()));
-}
-
-/* Remet l'inventaire fin en début, décoche la checklist, garde le CA */
-function resetService() {
-  if (!confirm("Réinitialiser le service ? La checklist sera décochée, l'inventaire fin deviendra l'inventaire début et le CRA sera vidé.")) return;
-  const newDebut = {};
-  INV_ITEMS.forEach(it => { newDebut[it.id] = inv.fin[it.id] ?? ''; });
-  inv.debut = newDebut;
-  inv.fin = {};
-  inv.cra = {};
-  inv.evenement = { nom: '', date: '' };
-  saveInv();
-  data.tabs.forEach(t => (t.cats || []).forEach(c => c.items.forEach(i => i.c = false)));
-  data.caisseQty = {};
-  save();
-  render();
-}
-
-/* ===== Onglet CA : historique par année et par mois ===== */
-function renderCA() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
-  const content = document.getElementById('content');
-
-  const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const weekStart = new Date(now); weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7)); weekStart.setHours(0,0,0,0);
-  const monthStr = today.slice(0, 7);
-  const yearStr = today.slice(0, 4);
-
-  const sumBy = fn => caHist.filter(fn).reduce((s, e) => s + num(e.ca), 0);
-  const jour = sumBy(e => e.date === today);
-  const semaine = sumBy(e => new Date(e.date) >= weekStart);
-  const mois = sumBy(e => e.date.slice(0, 7) === monthStr);
-  const annee = sumBy(e => e.date.slice(0, 4) === yearStr);
-
-  content.innerHTML =
-    '<div class="section-title">Chiffre d\'affaires</div>' +
-    '<div class="caisse-row"><span class="lbl">Aujourd\'hui</span><strong>' + eur(jour) + '</strong></div>' +
-    '<div class="caisse-row"><span class="lbl">Cette semaine</span><strong>' + eur(semaine) + '</strong></div>' +
-    '<div class="caisse-row"><span class="lbl">Ce mois</span><strong>' + eur(mois) + '</strong></div>' +
-    '<div class="caisse-row"><span class="lbl">Cette année</span><strong>' + eur(annee) + '</strong></div>';
-
-  // Historique groupé par année puis mois
-  const groups = {};
-  caHist.forEach(e => {
-    const y = e.date.slice(0, 4);
-    const m = e.date.slice(0, 7);
-    groups[y] = groups[y] || {};
-    groups[y][m] = groups[y][m] || [];
-    groups[y][m].push(e);
-  });
-  const years = Object.keys(groups).sort().reverse();
-  if (years.length === 0) {
-    content.innerHTML += '<p style="color:#8b919b;text-align:center;margin-top:30px">Aucun événement enregistré.</p>';
-  }
-  years.forEach(y => {
-    const yTot = Object.values(groups[y]).flat().reduce((s, e) => s + num(e.ca), 0);
-    content.innerHTML += '<div class="section-title">' + y + ' - ' + eur(yTot) + '</div>';
-    Object.keys(groups[y]).sort().reverse().forEach(m => {
-      const mTot = groups[y][m].reduce((s, e) => s + num(e.ca), 0);
-      const label = new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'long' });
-      content.innerHTML += '<div class="cat-title"><h3>' + esc(label) + '</h3><span class="count">' + eur(mTot) + '</span></div>';
-      groups[y][m].slice().reverse().forEach(e => {
-        const d = new Date(e.date).toLocaleDateString('fr-FR');
-        content.innerHTML += '<div class="hist-row"><span>' + esc(e.nom) + ' <small>' + d + '</small></span><strong>' + eur(num(e.ca)) + '</strong></div>';
-      });
-    });
-  });
-   const pdfWrap = document.createElement('div');
-  pdfWrap.className = 'actions';
-  pdfWrap.innerHTML = '<button class="btn ghost" id="generateCAPDF">Générer PDF</button>';
-  content.appendChild(pdfWrap);
-  document.getElementById('generateCAPDF').onclick = generateCAPDF;
-}
-
-function generateCaissePDF() {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('fr-FR') + ' à ' +
-    now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  let rows = '';
-  DENOMS.forEach((d, i) => {
-    const q = parseInt(data.caisseQty[i]) || 0;
-    if (q > 0) {
-      rows += '<tr><td>' + esc(d.label) + '</td><td class="r">' + q + '</td><td class="r">' + eur(q * d.v) + '</td></tr>';
-    }
-  });
-  if (!rows) rows = '<tr><td colspan="3">Aucune quantité saisie</td></tr>';
-  document.getElementById('printArea').innerHTML =
-    '<h1>Brut Butcher - Fond de caisse</h1>' +
-    '<p>Établi le ' + dateStr + '</p>' +
-    '<table><thead><tr><th>Pièce / Billet</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead>' +
-    '<tbody>' + rows + '</tbody></table>' +
-    '<div class="tot">TOTAL CAISSE : ' + eur(caisseTotal()) + '</div>';
-  window.print();
-}
-
-/* ===== Rendu général ===== */
-function htmlEscape(value) {
-  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[ch]);
-}
-function displayDate(value) {
-  if (!value) return '—';
-  const parts = value.split('-');
-  return parts.length === 3 ? parts[2] + '/' + parts[1] + '/' + parts[0] : value;
-}
 function dateToday() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function sortedEntries(entries) {
-  return entries.map((entry, index) => ({ entry, index })).sort((a, b) =>
-    String(b.entry.date || '').localeCompare(String(a.entry.date || '')) || b.index - a.index
-  ).map(x => x.entry);
+
+function displayDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return d + '/' + m + '/' + y;
 }
-function renderSuivi() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
-  const content = document.getElementById('content');
-  const escHtml = htmlEscape;
-    const section = (title, id, fields, entries, format) => {
-    let html = '<section class="suivi-section"><h2 class="section-title">' + title + '</h2>' +
-      '<form class="suivi-form" id="' + id + '">';
-    fields.forEach(f => {
-      if (f.type === 'checkbox') {
-        html += '<label class="off-label" style="flex-direction:row;align-items:center;gap:6px">' +
-          '<input type="checkbox" name="' + f.name + '"><span>' + f.label + '</span></label>';
-      } else {
-        html += '<label>' + f.label + '<input name="' + f.name + '" type="' + (f.type || 'text') + '"' +
-          (f.step ? ' step="' + f.step + '"' : '') +
-          (f.required ? ' required' : '') +
-          (f.type === 'date' ? ' value="' + dateToday() + '"' : '') +
-          ' placeholder="' + (f.placeholder || '') + '"></label>';
-      }
+
+function sortedEntries(list) {
+  return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+
+function euros(n) {
+  return Number(n || 0).toFixed(2).replace('.', ',') + ' €';
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+/* ===== VERROUILLAGE ===== */
+function toggleLock() {
+  if (editing) {
+    editing = false;
+    localStorage.setItem(LOCK_KEY, 'locked');
+    render();
+    return;
+  }
+  const pin = prompt('Code PIN :');
+  if (pin === PIN_CODE) {
+    editing = true;
+    localStorage.setItem(LOCK_KEY, 'unlocked');
+    render();
+  } else if (pin !== null) {
+    alert('Code incorrect');
+  }
+}
+
+function updateLockUI() {
+  document.body.classList.toggle('editing', editing);
+  document.getElementById('lockBtn').classList.toggle('on', editing);
+  document.getElementById('lockBtn').textContent = editing ? '🔓' : '🔒';
+}
+
+/* ===== ONGLETS ===== */
+function renderTabs() {
+  const el = document.getElementById('tabs');
+  el.innerHTML = state.tabs.map(t =>
+    `<button class="tab${t.id === currentTab ? ' active' : ''}" data-id="${t.id}">${htmlEscape(t.name)}</button>`
+  ).join('');
+  el.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentTab = btn.dataset.id;
+      render();
     });
-    html += '<button class="btn" type="submit">Ajouter à l’historique</button></form>';
-    const ordered = sortedEntries(entries);
-    html += ordered.length ? ordered.map((entry, index) => '<div class="suivi-entry">' + format(entry) +
-      (editing ? '<button class="del edit-only" data-del="' + index + '" aria-label="Supprimer cette ligne">×</button>' : '') + '</div>').join('') :
-      '<p style="color:#8b919b">Aucun historique enregistré.</p>';
-    html += '</section>';
-    return html;
-  };
-  content.innerHTML =
-        section('Vidange huile', 'vidangeForm', [
-      { name: 'date', label: 'Date', type: 'date', required: true },
-      { name: 'cuve1', label: 'Cuve 1 — date vidange', type: 'date' },
-      { name: 'cuve2', label: 'Cuve 2 — date vidange', type: 'date' },
-      { name: 'eteint1', label: 'Cuve 1 éteinte', type: 'checkbox' },
-      { name: 'eteint2', label: 'Cuve 2 éteinte', type: 'checkbox' },
-      { name: 'nettoyageDate', label: 'Date nettoyage', type: 'date' }
-    ], suivi.vidanges, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — ' +
-      (e.eteint1 ? 'Cuve 1 : <em>ÉTEINTE</em>' : 'Cuve 1 : ' + escHtml(displayDate(e.cuve1) || '—')) + ' · ' +
-      (e.eteint2 ? 'Cuve 2 : <em>ÉTEINTE</em>' : 'Cuve 2 : ' + escHtml(displayDate(e.cuve2) || '—')) +
-      ' · Nettoyage : ' + escHtml(displayDate(e.nettoyageDate) || '—')) +
-       section('Polarité & degré d’huile', 'polariteForm', [
-      { name: 'date', label: 'Date', type: 'date', required: true },
-      { name: 'polarite1', label: 'Cuve 1 — polarité', placeholder: 'Polarité' },
-      { name: 'degre1', label: 'Cuve 1 — degré', placeholder: 'Degré' },
-      { name: 'polarite2', label: 'Cuve 2 — polarité', placeholder: 'Polarité' },
-      { name: 'degre2', label: 'Cuve 2 — degré', placeholder: 'Degré' }
-    ], suivi.polarite, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — Cuve 1 : polarité ' +
-      escHtml(e.polarite1 || '—') + ', degré ' + escHtml(e.degre1 || '—') + ' · Cuve 2 : polarité ' +
-      escHtml(e.polarite2 || '—') + ', degré ' + escHtml(e.degre2 || '—')) +
-       section('Températures frigos', 'frigosForm', [
-      { name: 'date', label: 'Date', type: 'date', required: true },
-      { name: 'frigo1', label: 'Frigo 1 — température', placeholder: '°C' },
-      { name: 'frigo2', label: 'Frigo 2 — température', placeholder: '°C' },
-      { name: 'eteint1', label: 'Frigo 1 éteint', type: 'checkbox' },
-      { name: 'eteint2', label: 'Frigo 2 éteint', type: 'checkbox' }
-    ], suivi.frigos, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — ' +
-      (e.eteint1 ? 'Frigo 1 : <em>ÉTEINT</em>' : 'Frigo 1 : ' + escHtml(e.frigo1 || '—') + ' °C') + ' · ' +
-      (e.eteint2 ? 'Frigo 2 : <em>ÉTEINT</em>' : 'Frigo 2 : ' + escHtml(e.frigo2 || '—') + ' °C'))
-    '<div class="actions"><button class="btn ghost" id="generateSuiviPDF">Générer PDF</button></div>';
-  const pdfWrap = document.createElement('div');
-  pdfWrap.className = 'actions';
-  pdfWrap.innerHTML = '<button class="btn ghost" id="generateSuiviPDF">Générer PDF</button>';
-  content.appendChild(pdfWrap);
-  document.getElementById('generateSuiviPDF').onclick = generateSuiviPDF;
-      const bindForm = (id, key, names) => {
-    const form = document.getElementById(id);
-    form.onsubmit = event => {
-      event.preventDefault();
-      const entry = {};
-      names.forEach(name => {
-        const el = form.elements[name];
-        if (el.type === 'checkbox') entry[name] = el.checked;
-        else entry[name] = el.value.trim();
-      });
-      if (!entry.date) return;
-      suivi[key].unshift(entry);
-      saveSuivi(); renderSuivi();
-    };
-  };
-  bindForm('vidangeForm', 'vidanges', ['date','cuve1','cuve2','eteint1','eteint2','nettoyageDate']);
-  bindForm('polariteForm', 'polarite', ['date','polarite1','degre1','polarite2','degre2']);
-  bindForm('frigosForm', 'frigos', ['date','frigo1','frigo2','eteint1','eteint2']);  
-  
-  content.querySelectorAll('[data-del]').forEach(button => {
-    button.onclick = () => {
-      if (!editing) return;
-      const container = button.closest('.suivi-section');
-      const sectionIndex = Array.from(content.querySelectorAll('.suivi-section')).indexOf(container);
-      const key = ['vidanges', 'polarite', 'frigos', 'hottes'][sectionIndex];
-      const ordered = sortedEntries(suivi[key]);
-      const rowIndex = Number(button.dataset.del);
-      const target = ordered[rowIndex];
-      suivi[key].splice(suivi[key].indexOf(target), 1);
-      saveSuivi(); renderSuivi();
-    };
   });
-  document.getElementById('generateSuiviPDF').onclick = generateSuiviPDF;
 }
-function renderHottes() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
+
+/* ===== RENDU PRINCIPAL ===== */
+function render() {
+  updateLockUI();
+  renderTabs();
+  const tab = state.tabs.find(t => t.id === currentTab) || state.tabs[0];
+  currentTab = tab.id;
   const content = document.getElementById('content');
-  content.innerHTML = '';
-  const block = document.createElement('section');
-  block.className = 'suivi-section';
-  block.innerHTML =
-    '<h2 class="section-title">Nettoyage des hottes</h2>' +
-    '<form class="suivi-form" id="formHottes">' +
-    '<label>Date<input name="date" type="date" value="' + dateToday() + '" required></label>' +
-    '<label>Note<input name="note" type="text" placeholder="Observation"></label>' +
-    '<button class="btn" type="submit">Ajouter à l’historique</button></form>' +
-    (suivi.hottes.length
-      ? sortedEntries(suivi.hottes).map((e, index) =>
-          '<div class="suivi-entry"><strong>' + htmlEscape(displayDate(e.date)) + '</strong> — ' + htmlEscape(e.note || '—') +
-          (editing ? '<button class="del edit-only" data-hdel="' + index + '">×</button>' : '') + '</div>').join('')
-      : '<p style="color:#8b919b">Aucun historique enregistré.</p>');
-    const pdfBtn = document.createElement('div');
-  pdfBtn.className = 'actions';
-  pdfBtn.innerHTML = '<button class="btn ghost" id="generateHottesPDF">Générer PDF</button>';
-  content.appendChild(pdfBtn);
- content.appendChild(block);
+  const actions = document.getElementById('actions');
+  actions.style.display = (editing && tab.type === 'inventory') ? 'flex' : 'none';
 
-  document.getElementById('formHottes').onsubmit = e => {
-    e.preventDefault();
-    const f = e.target;
-    const date = f.elements.date.value;
-    if (!date) return;
-    suivi.hottes.unshift({ date, note: f.elements.note.value.trim() });
-    saveSuivi(); renderHottes();
-  };
-  content.querySelectorAll('[data-hdel]').forEach(btn => {
-    btn.onclick = () => {
-      const ordered = sortedEntries(suivi.hottes);
-      const target = ordered[Number(btn.dataset.hdel)];
-      suivi.hottes.splice(suivi.hottes.indexOf(target), 1);
-      saveSuivi(); renderHottes();
-    };
-  });
-  document.getElementById('generateHottesPDF').onclick = generateHottesPDF; 
+  switch (tab.type) {
+    case 'inventory': content.innerHTML = renderInventory(); break;
+    case 'caisse': content.innerHTML = renderCaisse(); break;
+    case 'suivi': content.innerHTML = renderSuivi(); break;
+    case 'ca': content.innerHTML = renderCA(); break;
+    case 'revenu': content.innerHTML = renderRevenu(); break;
+    default: content.innerHTML = '';
+  }
+  bindContentEvents();
 }
- function generateSuiviPDF() {
-  const table = (title, headers, rows) => '<h2>' + htmlEscape(title) + '</h2><table><thead><tr>' +
-    headers.map(h => '<th>' + htmlEscape(h) + '</th>').join('') + '</tr></thead><tbody>' +
-    (rows.length ? rows.map(row => '<tr>' + row.map(v => '<td>' + htmlEscape(v || '—') + '</td>').join('') + '</tr>').join('') :
-      '<tr><td colspan="' + headers.length + '">Aucune donnée enregistrée.</td></tr>') + '</tbody></table>';
-  const rowsVidange = sortedEntries(suivi.vidanges).map(e => [displayDate(e.date), e.cuve1, e.cuve2, displayDate(e.nettoyageDate)]);
-  const rowsPolarite = sortedEntries(suivi.polarite).map(e => [displayDate(e.date), e.polarite1, e.degre1, e.polarite2, e.degre2]);
-  const rowsFrigos = sortedEntries(suivi.frigos).map(e => [displayDate(e.date), e.frigo1, e.frigo2]);
- 
-  const w = window.open('', '_blank');
-  if (!w) { alert('Autorisez les fenêtres pop-up pour générer le PDF.'); return; }
-  w.document.open();
-  w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Suivi Huile &amp; Frigos</title><style>body{font:14px Arial,sans-serif;margin:24px;color:#111}h1{font-size:22px}h2{font-size:17px;margin:22px 0 8px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #555;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>Suivi Huile &amp; Frigos</h1>' +
-    table('Vidange huile', ['Date', 'Cuve 1', 'Cuve 2', 'Nettoyage — date'], rowsVidange) +
-    table('Polarité & degré d’huile', ['Date', 'Cuve 1 — polarité', 'Cuve 1 — degré', 'Cuve 2 — polarité', 'Cuve 2 — degré'], rowsPolarite) +
-    table('Températures frigos', ['Date', 'Frigo 1 (°C)', 'Frigo 2 (°C)'], rowsFrigos) +
-    
-    '<script>window.onload=function(){window.print();};<\/script></body></html>');
-  w.document.close();
+
+/* ===== INVENTAIRE ===== */
+function renderInventory() {
+  let html = '<h2 class="sec-title">Inventaire</h2>';
+  for (const cat of Object.keys(state.inventory)) {
+    html += `<div class="cat"><h3>${htmlEscape(cat)}</h3>`;
+    state.inventory[cat].forEach(item => {
+      const key = cat + '::' + item;
+      const checked = state.checked[key] ? ' checked' : '';
+      html += `<label class="item"><input type="checkbox" data-key="${htmlEscape(key)}"${checked}> ${htmlEscape(item)}</label>`;
+    });
+    html += '</div>';
+  }
+  return html;
 }
- function generateHottesPDF() {
-  const rows = sortedEntries(suivi.hottes).map(e => [displayDate(e.date), e.note]);
-  const w = window.open('', '_blank');
-  if (!w) { alert('Autorisez les fenêtres pop-up pour générer le PDF.'); return; }
-  w.document.open();
-  w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Nettoyage des hottes</title><style>body{font:14px Arial,sans-serif;margin:24px;color:#111}h1{font-size:22px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:7px;text-align:left}th{background:#eee}@media print{body{margin:12mm}}</style></head><body><h1>Nettoyage des hottes</h1><table><thead><tr><th>Date</th><th>Note</th></tr></thead><tbody>' +
-    (rows.length ? rows.map(r => '<tr><td>' + htmlEscape(r[0]) + '</td><td>' + htmlEscape(r[1] || '—') + '</td></tr>').join('') :
-      '<tr><td colspan="2">Aucune donnée enregistrée.</td></tr>') +
-    '</tbody></table><script>window.onload=function(){window.print();};<\/script></body></html>');
-  w.document.close();
-}
-function generateCAPDF() {
-  const rows = sortedEntries(caHist).map(e => [displayDate(e.date), e.nom, eur(num(e.ca))]);
-  const total = caHist.reduce((s, e) => s + num(e.ca), 0);
-  const w = window.open('', '_blank');
-  if (!w) { alert('Autorisez les fenêtres pop-up pour générer le PDF.'); return; }
-  w.document.open();
-  w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Chiffre d\'affaires</title><style>body{font:14px Arial,sans-serif;margin:24px;color:#111}h1{font-size:22px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:7px;text-align:left}th{background:#eee}.tot{font-size:18px;font-weight:bold;margin-top:16px;text-align:right}@media print{body{margin:12mm}}</style></head><body><h1>Chiffre d\'affaires</h1><table><thead><tr><th>Date</th><th>Événement</th><th>CA</th></tr></thead><tbody>' +
-    (rows.length ? rows.map(r => '<tr><td>' + htmlEscape(r[0]) + '</td><td>' + htmlEscape(r[1]) + '</td><td>' + r[2] + '</td></tr>').join('') :
-      '<tr><td colspan="3">Aucun événement enregistré.</td></tr>') +
-    '</tbody></table><div class="tot">TOTAL : ' + eur(total) + '</div><script>window.onload=function(){window.print();};<\/script></body></html>');
-  w.document.close();
-} 
- function renderFormules() {
-  document.getElementById('alert').innerHTML = '';
-  document.getElementById('actions').style.display = 'none';
-  const content = document.getElementById('content');
-  content.innerHTML = '';
 
-  const h = document.createElement('div');
-  h.className = 'section-title';
-  h.textContent = 'CA JOUR';
-  content.appendChild(h);
-
-  const vendTitle = document.createElement('div');
-  vendTitle.className = 'section-title';
-  vendTitle.textContent = 'Formules vendues';
-  content.appendChild(vendTitle);
-
-  CRA_ITEMS.forEach(item => {
-    const row = document.createElement('div');
-    row.className = 'caisse-row';
-    const q = parseInt(inv.cra[item.id]) || 0;
-    row.innerHTML =
-      '<span class="lbl">' + esc(item.label) + ' (' + item.prix + ' €)</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (q || '') + '">';
-    row.querySelector('input').oninput = e => {
-      inv.cra[item.id] = Math.max(0, parseInt(e.target.value) || 0);
-      saveInv();
-    };
-    content.appendChild(row);
-  });
-
-  const offTitle = document.createElement('div');
-  offTitle.className = 'section-title';
-  offTitle.textContent = 'Formules offertes';
-  content.appendChild(offTitle);
-
-  OFFERT_ITEMS.forEach(item => {
-    const row = document.createElement('div');
-    row.className = 'caisse-row';
-    const q = offertQty(item.id);
-    row.innerHTML =
-      '<span class="lbl">' + esc(item.label) + '</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (q || '') + '">';
-    row.querySelector('input').oninput = e => {
-      data.caisseOfferts[item.id] = Math.max(0, parseInt(e.target.value) || 0);
+function bindContentEvents() {
+  document.querySelectorAll('input[data-key]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      state.checked[cb.dataset.key] = cb.checked;
       save();
-    };
-    content.appendChild(row);
+    });
   });
-
-  const act = document.createElement('div');
-  act.className = 'actions';
-  act.innerHTML = '<button class="btn" id="pdfFormules">Générer PDF</button>';
-  content.appendChild(act);
-  document.getElementById('pdfFormules').onclick = generateFormulesPDF;
 }
 
-function generateFormulesPDF() {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('fr-FR') + ' à ' +
-    now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  let rowsV = '', rowsO = '';
-  CRA_ITEMS.forEach(c => {
-    const q = parseInt(inv.cra[c.id]) || 0;
-    rowsV += '<tr><td>' + esc(c.label) + '</td><td class="r">' + q + '</td><td class="r">' + eur(q * c.prix) + '</td></tr>';
+/* ===== CAISSE ===== */
+function renderCaisse() {
+  let html = '<h2 class="sec-title">Caisse</h2>';
+  const date = dateToday();
+  const data = state.caisseData[date] || {};
+  let total = 0;
+  html += '<table class="caisse-table"><tr><th>Produit</th><th class="r">Prix</th><th class="r">Qté</th><th class="r">Total</th></tr>';
+  state.caisseProducts.forEach((p, i) => {
+    const qte = data[i] || 0;
+    const sous = qte * p.price;
+    total += sous;
+    html += `<tr>
+      <td>${htmlEscape(p.name)}</td>
+      <td class="r">${euros(p.price)}</td>
+      <td class="r"><input type="number" min="0" value="${qte}" data-caisse="${i}" class="qte-input"></td>
+      <td class="r">${euros(sous)}</td>
+    </tr>`;
   });
-  OFFERT_ITEMS.forEach(o => {
-    const q = offertQty(o.id);
-    rowsO += '<tr><td>' + esc(o.label) + '</td><td class="r">' + q + '</td><td class="r">Hors CA</td></tr>';
+  html += `</table><div class="tot">Total du jour : ${euros(total)}</div>`;
+  html += `<div class="actions"><button class="btn" id="printCaisse">Imprimer</button></div>`;
+  return html;
+}
+
+/* ===== SUIVI ===== */
+function renderSuivi() {
+  let html = '<h2 class="sec-title">Suivi</h2>';
+  const sections = [
+    { key: 'vidanges', label: 'Vidanges' },
+    { key: 'nettoyages', label: 'Nettoyages' },
+    { key: 'temperatures', label: 'Températures' },
+    { key: 'cra', label: 'CRA' },
+    { key: 'reunions', label: 'Réunions' }
+  ];
+  sections.forEach(s => {
+    html += `<div class="suivi-section"><h3>${s.label}</h3>`;
+    if (editing) {
+      html += `<div class="suivi-form">
+        <div><label>Date<input type="date" id="f-${s.key}-date" value="${dateToday()}"></label></div>
+        <div><label>Note<input type="text" id="f-${s.key}-note"></label></div>
+        <button class="btn" data-add="${s.key}">Ajouter</button>
+      </div>`;
+    }
+    const list = sortedEntries(state.suivi[s.key] || []);
+    if (!list.length) html += '<p>Aucune entrée.</p>';
+    list.forEach(e => {
+      html += `<div class="suivi-entry"><strong>${displayDate(e.date)}</strong> — ${htmlEscape(e.note)}
+        ${editing ? `<button class="btn ghost del" data-del="${s.key}" data-id="${e.id}">✕</button>` : ''}</div>`;
+    });
+    html += '</div>';
   });
-  document.getElementById('printArea').innerHTML =
-    '<h1>Brut Butcher - CA JOUR</h1>' +
-    '<p>Édité le ' + dateStr + '</p>' +
-    '<h2>Formules vendues</h2>' +
-    '<table><thead><tr><th>Formule</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead><tbody>' + rowsV + '</tbody></table>' +
-    '<h2>Formules offertes</h2>' +
-    '<table><thead><tr><th>Formule</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead><tbody>' + rowsO + '</tbody></table>';
+  return html;
+}
+
+/* ===== CA ===== */
+function renderCA() {
+  let html = '<h2 class="sec-title">Chiffre d\'affaires</h2>';
+  if (editing) {
+    html += `<div class="suivi-form">
+      <div><label>Date<input type="date" id="ca-date" value="${dateToday()}"></label></div>
+      <div><label>Montant (€)<input type="number" step="0.01" id="ca-montant"></label></div>
+      <button class="btn" id="addCA">Ajouter</button>
+    </div>`;
+  }
+  const list = sortedEntries(state.ca);
+  let total = 0;
+  list.forEach(e => {
+    total += Number(e.montant) || 0;
+    html += `<div class="hist-row"><span>${displayDate(e.date)}</span><span>${euros(e.montant)}</span>
+      ${editing ? `<button class="btn ghost del" data-delca="${e.id}">✕</button>` : ''}</div>`;
+  });
+  html += `<div class="tot">Total : ${euros(total)}</div>`;
+  return html;
+}
+
+/* ===== REVENU ===== */
+function renderRevenu() {
+  let html = '<h2 class="sec-title">Revenu</h2>';
+  if (editing) {
+    html += `<div class="suivi-form">
+      <div><label>Date<input type="date" id="rev-date" value="${dateToday()}"></label></div>
+      <div><label>Montant (€)<input type="number" step="0.01" id="rev-montant"></label></div>
+      <button class="btn" id="addRev">Ajouter</button>
+    </div>`;
+  }
+  const list = sortedEntries(state.revenu);
+  let total = 0;
+  list.forEach(e => {
+    total += Number(e.montant) || 0;
+    html += `<div class="hist-row"><span>${displayDate(e.date)}</span><span>${euros(e.montant)}</span>
+      ${editing ? `<button class="btn ghost del" data-delrev="${e.id}">✕</button>` : ''}</div>`;
+  });
+  html += `<div class="tot">Total : ${euros(total)}</div>`;
+  return html;
+}
+
+/* ===== ACTIONS : SUIVI, CA, REVENU ===== */
+function addSuiviEntry(key) {
+  const date = document.getElementById('f-' + key + '-date').value;
+  const note = document.getElementById('f-' + key + '-note').value.trim();
+  if (!date || !note) { alert('Date et note requises'); return; }
+  state.suivi[key].push({ id: uid(), date, note });
+  save();
+  render();
+}
+
+function deleteSuiviEntry(key, id) {
+  if (!confirm('Supprimer cette entrée ?')) return;
+  state.suivi[key] = state.suivi[key].filter(e => e.id !== id);
+  save();
+  render();
+}
+
+function addMontant(listKey, dateId, montantId) {
+  const date = document.getElementById(dateId).value;
+  const montant = parseFloat(document.getElementById(montantId).value);
+  if (!date || isNaN(montant)) { alert('Date et montant requis'); return; }
+  state[listKey].push({ id: uid(), date, montant });
+  save();
+  render();
+}
+
+function deleteMontant(listKey, id) {
+  if (!confirm('Supprimer cette entrée ?')) return;
+  state[listKey] = state[listKey].filter(e => e.id !== id);
+  save();
+  render();
+}
+
+/* ===== CAISSE : SAISIE + IMPRESSION ===== */
+function bindCaisseEvents() {
+  document.querySelectorAll('[data-caisse]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const date = dateToday();
+      if (!state.caisseData[date]) state.caisseData[date] = {};
+      state.caisseData[date][inp.dataset.caisse] = parseInt(inp.value, 10) || 0;
+      save();
+      render();
+    });
+  });
+  const btn = document.getElementById('printCaisse');
+  if (btn) btn.addEventListener('click', printCaisse);
+}
+
+function printCaisse() {
+  const date = dateToday();
+  const data = state.caisseData[date] || {};
+  let total = 0;
+  let rows = '';
+  state.caisseProducts.forEach((p, i) => {
+    const qte = data[i] || 0;
+    const sous = qte * p.price;
+    total += sous;
+    rows += `<tr><td>${htmlEscape(p.name)}</td><td class="r">${euros(p.price)}</td><td class="r">${qte}</td><td class="r">${euros(sous)}</td></tr>`;
+  });
+  document.getElementById('printArea').innerHTML = `
+    <h1>BRUT BUTCHER - Caisse</h1>
+    <p>Date : ${displayDate(date)}</p>
+    <table>
+      <tr><th>Produit</th><th class="r">Prix</th><th class="r">Qté</th><th class="r">Total</th></tr>
+      ${rows}
+    </table>
+    <div class="tot">Total : ${euros(total)}</div>`;
   window.print();
 }
-function render() {
-  if (data.active >= data.tabs.length) data.active = 0;
-  const tab = data.tabs[data.active];
-  renderTabs();
 
-  if (tab.hottes) { renderHottes(); return; }
-  if (tab.caisse) { renderCaisse(); return; }
-  if (tab.inventaire) { renderInventaire(); return; }
-   if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
-  if (tab.ca) { renderCA(); return; }
-  if (tab.suivi || tab.name === SUIVI_NAME) { renderSuivi(); return; }
-  renderChecklist();
+/* ===== INVENTAIRE : ACTIONS ===== */
+function addCategory() {
+  const name = prompt('Nom de la catégorie :');
+  if (!name || !name.trim()) return;
+  if (state.inventory[name]) { alert('Catégorie déjà existante'); return; }
+  state.inventory[name] = [];
+  save();
+  render();
 }
- function renderChecklist() {
-  const tab = data.tabs[data.active];
-  document.getElementById('actions').style.display = '';
-  const missing = [];
-  tab.cats.forEach(cat => cat.items.forEach(it => { if (!it.c && !it.off) missing.push({ cat: cat.name, t: it.t }); }));
-  const alertEl = document.getElementById('alert');
-  if (tab.cats.length === 0) {
-    alertEl.innerHTML = '';
-  } else if (missing.length === 0) {
-    alertEl.innerHTML = '<div class="alert ok"><h2>Tout est prêt, bon service</h2></div>';
-  } else {
-    alertEl.innerHTML = '<div class="alert"><h2>À régler avant le service (' + missing.length + ')</h2><ul>' +
-      missing.map(m => '<li>' + esc(m.t) + ' <small>— ' + esc(m.cat) + '</small></li>').join('') +
-      '</ul></div>';
-  }
-  const content = document.getElementById('content');
-  content.innerHTML = '';
-  if (tab.cats.length === 0) {
-       content.innerHTML = '<p style="color:#8b919b;text-align:center;margin-top:30px">' +
-      (editing ? 'Aucune catégorie. Appuyez sur « + Catégorie ».' : 'Aucune catégorie.') + '</p>';
-  }
-  tab.cats.forEach((cat, ci) => {
-    const done = cat.items.filter(i => i.c || i.off).length;
-    const div = document.createElement('div');
-    div.className = 'cat';
-    div.innerHTML =
-      '<div class="cat-title"><h3>' + esc(cat.name) + '</h3><span class="count">' + done + '/' + cat.items.length + '</span></div>';
-    cat.items.forEach((it, ii) => {
-      const row = document.createElement('div');
-      row.className = 'item' + (it.c ? ' done' : '') + (it.off ? ' off' : '');
-           row.innerHTML = '<label><input type="checkbox"' + (it.c ? ' checked' : '') + '><span>' + esc(it.t) + '</span></label>' +
-        '<button class="del edit-only" aria-label="Supprimer">×</button>';
-      row.querySelector('input:not(.off-cb)').onchange = e => { it.c = e.target.checked; save(); render(); };
-      row.querySelector('.del').onclick = () => { cat.items.splice(ii, 1); save(); render(); };
-      div.appendChild(row);
-    });
-    const form = document.createElement('div');
-    form.className = 'add-row edit-only';
-    form.innerHTML = '<input type="text" placeholder="Ajouter une ligne…"><button class="btn">OK</button>';
-    const inp = form.querySelector('input');
-    const addItem = () => {
-      const v = inp.value.trim();
-      if (v) { cat.items.push({ t: v, c: false, off: false }); save(); render(); }
-    };
-    form.querySelector('button').onclick = addItem;
-    inp.onkeydown = e => { if (e.key === 'Enter') addItem(); };
-    div.appendChild(form);
-    content.appendChild(div);
-  });
-}  
-document.getElementById('addCat').onclick = () => {
-  const n = prompt('Nom de la catégorie :');
-   if (n && n.trim()) { data.tabs[data.active].cats.push({ name: n.trim(), items: [] }); save(); render(); }
-};
-document.getElementById('resetTab').onclick = () => {
-  if (confirm('Tout décocher dans cet onglet ?')) {
-    data.tabs[data.active].cats.forEach(c => c.items.forEach(i => i.c = false));
-    save(); render();
-  }
+
+function resetInventory() {
+  if (!confirm('Décocher tous les éléments ?')) return;
+  state.checked = {};
+  save();
+  render();
+}
+
+function deleteCurrentTab() {
+  if (state.tabs.length <= 1) { alert('Impossible de supprimer le dernier onglet'); return; }
+  const tab = state.tabs.find(t => t.id === currentTab);
+  if (!confirm('Supprimer l\'onglet "' + tab.name + '" ?')) return;
+  state.tabs = state.tabs.filter(t => t.id !== currentTab);
+  currentTab = state.tabs[0].id;
+  save();
+  render();
+}
+
+/* ===== DÉLÉGATION DES CLICS ===== */
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.id === 'lockBtn') return toggleLock();
+  if (t.id === 'addCat') return addCategory();
+  if (t.id === 'resetTab') return resetInventory();
+  if (t.id === 'delTab') return deleteCurrentTab();
+  if (t.dataset.add) return addSuiviEntry(t.dataset.add);
+  if (t.dataset.del) return deleteSuiviEntry(t.dataset.del, t.dataset.id);
+  if (t.id === 'addCA') return addMontant('ca', 'ca-date', 'ca-montant');
+  if (t.dataset.delca) return deleteMontant('ca', t.dataset.delca);
+  if (t.id === 'addRev') return addMontant('revenu', 'rev-date', 'rev-montant');
+  if (t.dataset.delrev) return deleteMontant('revenu', t.dataset.delrev);
+});
+
+/* ===== INITIALISATION ===== */
+const origRender = render;
+render = function () {
+  origRender();
+  bindCaisseEvents();
 };
 
-document.getElementById('delTab').onclick = () => {
-  if (data.tabs.length === 1) { alert('Il faut garder au moins un onglet.'); return; }
-  if (confirm('Supprimer cet onglet ?')) {
-    data.tabs.splice(data.active, 1); data.active = 0; save(); render();
-  }
-};
-
-/* ===== Démarrage ===== */
-updateLockUI();
-render(); 
+render();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/..."></script>
 </body>
 </html>
