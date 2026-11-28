@@ -330,10 +330,6 @@ const DENOMS = [
   { label: 'Billet 20 €', v: 20 }, { label: 'Billet 50 €', v: 50 },
   { label: 'Billet 100 €', v: 100 }
 ];
-const OFFERT_ITEMS = [
-  { id: 'pave_frites', label: 'Pavés frites offerts' },
-  { id: 'grandes_frites', label: 'Grandes frites offertes' }
-];
 function offertQty(id) {
   return parseInt(data.caisseOfferts[id]) || 0;
 }
@@ -554,34 +550,7 @@ function renderCaisse() {
     }
   };
 }
-function caisseTotalFin() {
-  let tot = 0;
-  DENOMS.forEach((d, i) => { tot += (parseInt((data.caisseFin || {})[i]) || 0) * d.v; });
-  return Math.round(tot * 100) / 100;
-}
 
-/* Écart par dénomination : début - fin = billets/pièces utilisés */
-function caisseEcartDetail() {
-  return DENOMS.map((d, i) => {
-    const diff = (parseInt(data.caisseQty[i]) || 0) - (parseInt((data.caisseFin || {})[i]) || 0);
-    return { label: d.label, qty: diff, montant: Math.round(diff * d.v * 100) / 100 };
-  }).filter(x => x.qty !== 0);
-}
-
-function updateCaisseTotals() {
-  const d = document.getElementById('totDebut');
-  if (!d) return;
-  const debut = caisseTotal(), fin = caisseTotalFin();
-  const ecart = Math.round((debut - fin) * 100) / 100;
-  d.textContent = eur(debut);
-  document.getElementById('totFin').textContent = eur(fin);
-  document.getElementById('totEcart').textContent = eur(ecart);
-  document.getElementById('ecartDetail').innerHTML = caisseEcartDetail().map(x =>
-    '<div class="hist-row"><span>' + esc(x.label) + '</span><span>' + (x.qty > 0 ? '−' : '+') + Math.abs(x.qty) + ' (' + eur(Math.abs(x.montant)) + ')</span></div>'
-  ).join('');
-}
-  };
-}
 function renderInventaire() {
   document.getElementById('alert').innerHTML = '';
   document.getElementById('actions').style.display = 'none';
@@ -800,9 +769,9 @@ function renderSuivi() {
       { name: 'polarite1', label: 'Cuve 1 — polarité', placeholder: 'Polarité' },
       { name: 'degre1', label: 'Cuve 1 — degré', placeholder: 'Degré' },
       { name: 'polarite2', label: 'Cuve 2 — polarité', placeholder: 'Polarité' },
-      { name: 'degre2', label: 'Cuve 2 — degré', placeholder: 'Degré' }
-            { name: 'eteint1', label: 'Cuve 1 éteinte', type: 'checkbox' },
-      { name: 'eteint2', label: 'Cuve 2 éteinte', type: 'checkbox' }  
+      { name: 'degre2', label: 'Cuve 2 — degré', placeholder: 'Degré' },
+      { name: 'eteint1', label: 'Cuve 1 éteinte', type: 'checkbox' },
+      { name: 'eteint2', label: 'Cuve 2 éteinte', type: 'checkbox' }
     ], suivi.polarite, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — Cuve 1 : polarité ' +
       escHtml(e.polarite1 || '—') + ', degré ' + escHtml(e.degre1 || '—') + ' · Cuve 2 : polarité ' +
       escHtml(e.polarite2 || '—') + ', degré ' + escHtml(e.degre2 || '—')) +
@@ -821,7 +790,6 @@ function renderSuivi() {
       { name: 'foodtruck', label: 'Température pavé — food truck (arrivée)', placeholder: '°C' }
     ], suivi.paves, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — Restaurant : ' +
       escHtml(e.restaurant || '—') + ' °C · Food truck : ' + escHtml(e.foodtruck || '—') + ' °C')
-    '<div class="actions"><button class="btn ghost" id="generateSuiviPDF">Générer PDF</button></div>';
   const pdfWrap = document.createElement('div');
   pdfWrap.className = 'actions';
   pdfWrap.innerHTML = '<button class="btn ghost" id="generateSuiviPDF">Générer PDF</button>';
@@ -844,7 +812,7 @@ function renderSuivi() {
   };
   bindForm('vidangeForm', 'vidanges', ['date','cuve1','cuve2','eteint1','eteint2','nettoyageDate']);
   bindForm('polariteForm', 'polarite', ['date','polarite1','degre1','polarite2','degre2']);
-  bindForm('frigosForm', 'frigos',['date','polarite1','degre1','polarite2','degre2','eteint1','eteint2'] );  
+    bindForm('frigosForm', 'frigos', ['date','frigo1','frigo2','eteint1','eteint2']);
    bindForm('pavesForm', 'paves', ['date','restaurant','foodtruck']);
   
   content.querySelectorAll('[data-del]').forEach(button => {
