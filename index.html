@@ -201,6 +201,8 @@
 const KEY = 'brutbutcher_checklist_v9';
 const CRA_KEY = 'brutbutcher_cra_v1';
 const PIN = '0109';
+ const REVENU_PIN = '0109';
+let revenuUnlocked = false;
 const INV_KEY = 'brutbutcher_inventaire_v1';
 const CA_KEY = 'brutbutcher_ca_v1';
 const SUIVI_KEY = 'brutbutcher_suivi_v1';
@@ -667,7 +669,11 @@ function renderCA() {
       content.innerHTML += '<div class="cat-title"><h3>' + esc(label) + '</h3><span class="count">' + eur(mTot) + '</span></div>';
       groups[y][m].slice().reverse().forEach(e => {
         const d = new Date(e.date).toLocaleDateString('fr-FR');
-        content.innerHTML += '<div class="hist-row"><span>' + esc(e.nom) + ' <small>' + d + '</small></span><strong>' + eur(num(e.ca)) + '</strong></div>';
+        const idx = caHist.indexOf(e);
+        content.innerHTML += '<div class="hist-row"><span>' + esc(e.nom) + ' <small>' + d + '</small></span>' +
+          '<span><strong>' + eur(num(e.ca)) + '</strong>' +
+          (editing ? ' <button class="del edit-only" data-ca-del="' + idx + '" aria-label="Supprimer">×</button>' : '') +
+          '</span></div>';
       });
     });
   });
@@ -676,7 +682,16 @@ function renderCA() {
   pdfWrap.innerHTML = '<button class="btn ghost" id="generateCAPDF">Générer PDF</button>';
   content.appendChild(pdfWrap);
   document.getElementById('generateCAPDF').onclick = generateCAPDF;
-}
+   content.querySelectorAll('[data-ca-del]').forEach(btn => {
+    btn.onclick = () => {
+      if (!editing) return;
+      const e = caHist[Number(btn.dataset.caDel)];
+      if (confirm('Supprimer "' + e.nom + '" (' + eur(num(e.ca)) + ') ?')) {
+        caHist.splice(Number(btn.dataset.caDel), 1);
+        saveCA(); render();
+      }
+    };
+  });
 
 function generateCaissePDF() {
   const now = new Date();
@@ -1030,6 +1045,25 @@ function renderRevenu() {
     '</div>' +
     '<p style="color:#8b919b;font-size:13px;margin-top:14px">Estimation : CA HT = CA TTC ÷ 1,10. Cumul des événements du mois en cours.</p>';
 }
+ function renderRevenuLock() {
+  document.getElementById('alert').innerHTML = '';
+  document.getElementById('actions').style.display = 'none';
+  document.getElementById('content').innerHTML =
+    '<div class="section-title">Accès restreint</div>' +
+    '<div class="caisse-row"><span class="lbl">Code</span>' +
+    '<input type="password" inputmode="numeric" id="revenuPin" style="width:140px"></div>' +
+    '<div class="actions"><button class="btn" id="revenuPinOk">Valider</button></div>';
+  const check = () => {
+    if (document.getElementById('revenuPin').value === REVENU_PIN) {
+      revenuUnlocked = true;
+      renderRevenu();
+    } else {
+      alert('Code incorrect.');
+    }
+  };
+  document.getElementById('revenuPinOk').onclick = check;
+  document.getElementById('revenuPin').onkeydown = e => { if (e.key === 'Enter') check(); };
+}
 function render() {
   if (data.active >= data.tabs.length) data.active = 0;
   const tab = data.tabs[data.active];
@@ -1041,9 +1075,11 @@ function render() {
   if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
   if (tab.ca) { renderCA(); return; }
   if (tab.suivi || tab.name === SUIVI_NAME) { renderSuivi(); return; }
-  if (tab.revenu || tab.name === 'Revenu') { renderRevenu(); return; }
-  renderChecklist();
-}
+   if (tab.revenu || tab.name === 'Revenu') {
+    if (!revenuUnlocked) { renderRevenuLock(); return; }
+    renderRevenu(); return;
+  }
+
  function renderChecklist() {
   const tab = data.tabs[data.active];
   document.getElementById('actions').style.display = '';
