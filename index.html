@@ -692,6 +692,7 @@ function renderCA() {
       }
     };
   });
+ }
 
 function generateCaissePDF() {
   const now = new Date();
@@ -1064,22 +1065,6 @@ function renderRevenu() {
   document.getElementById('revenuPinOk').onclick = check;
   document.getElementById('revenuPin').onkeydown = e => { if (e.key === 'Enter') check(); };
 }
-function render() {
-  if (data.active >= data.tabs.length) data.active = 0;
-  const tab = data.tabs[data.active];
-  renderTabs();
-
-  if (tab.hottes) { renderHottes(); return; }
-  if (tab.caisse) { renderCaisse(); return; }
-  if (tab.inventaire) { renderInventaire(); return; }
-  if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
-  if (tab.ca) { renderCA(); return; }
-  if (tab.suivi || tab.name === SUIVI_NAME) { renderSuivi(); return; }
-   if (tab.revenu || tab.name === 'Revenu') {
-    if (!revenuUnlocked) { renderRevenuLock(); return; }
-    renderRevenu(); return;
-  }
-
  function renderChecklist() {
   const tab = data.tabs[data.active];
   document.getElementById('actions').style.display = '';
@@ -1156,6 +1141,23 @@ document.getElementById('delTab').onclick = () => {
   data.caisseQty = {}; data.caisseFin = {};
   save(); render();
 };
+function render() {
+  if (data.active >= data.tabs.length) data.active = 0;
+  const tab = data.tabs[data.active];
+  renderTabs();
+
+  if (tab.hottes) { renderHottes(); return; }
+  if (tab.caisse) { renderCaisse(); return; }
+  if (tab.inventaire) { renderInventaire(); return; }
+  if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
+  if (tab.ca) { renderCA(); return; }
+  if (tab.suivi || tab.name === SUIVI_NAME) { renderSuivi(); return; }
+  if (tab.revenu || tab.name === 'Revenu') {
+    if (!revenuUnlocked) { renderRevenuLock(); return; }
+    renderRevenu(); return;
+  }
+  renderChecklist();
+} 
 
 /* ===== Démarrage ===== */
 updateLockUI();
