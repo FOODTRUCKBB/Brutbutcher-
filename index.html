@@ -469,7 +469,10 @@ function renderTabs() {
     const b = document.createElement('button');
     b.className = 'tab' + (i === data.active ? ' active' : '');
     b.textContent = t.name;
-    b.onclick = () => { data.active = i; save(); render(); };
+        b.onclick = () => {
+      revenuUnlocked = false;
+      data.active = i; save(); render();
+    };
     b.ondblclick = () => {
       if (!editing) return;
       const n = prompt("Renommer l'onglet :", t.name);
