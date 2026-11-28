@@ -990,7 +990,46 @@ function generateFormulesPDF() {
     '<div class="tot">CHIFFRE D\'AFFAIRES : ' + eur(formulesTotal()) + '</div>';
   window.print();
 }
+const SMIC_NET = 1426; // à ajuster à la valeur en vigueur
+const TVA_RESTO = 0.10; // estimation : CA HT = CA TTC / 1,10
 
+function caHTMois(monthStr) {
+  return caHist
+    .filter(e => e.date && e.date.slice(0, 7) === monthStr)
+    .reduce((s, e) => s + (num(e.ca) / (1 + TVA_RESTO)), 0);
+}
+
+function renderRevenu() {
+  document.getElementById('alert').innerHTML = '';
+  document.getElementById('actions').style.display = 'none';
+  const content = document.getElementById('content');
+
+  const now = new Date();
+  const monthStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const label = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const caHT = Math.round(caHTMois(monthStr) * 100) / 100;
+
+  const var4 = Math.round(caHT * 0.04 * 100) / 100;
+  const var6 = Math.round(caHT * 0.06 * 100) / 100;
+  const min = Math.round((SMIC_NET + var4) * 100) / 100;
+  const max = Math.round((SMIC_NET + var6) * 100) / 100;
+
+  content.innerHTML =
+    '<div class="section-title">Revenus — ' + esc(label) + '</div>' +
+    '<div class="caisse-row"><span class="lbl">CA HT du mois (estimé)</span><strong>' + eur(caHT) + '</strong></div>' +
+    '<div class="caisse-row"><span class="lbl">Salaire SMIC net de base</span><strong>' + eur(SMIC_NET) + '</strong></div>' +
+    '<div class="cols" style="margin-top:14px">' +
+      '<div class="cat"><div class="cat-title"><h3>Cas minimum</h3></div>' +
+        '<div class="hist-row"><span>4 % du CA HT</span><strong>' + eur(var4) + '</strong></div>' +
+        '<div class="total-box"><span>Total</span><strong>' + eur(min) + '</strong></div>' +
+      '</div>' +
+      '<div class="cat"><div class="cat-title"><h3>Meilleur cas</h3></div>' +
+        '<div class="hist-row"><span>6 % du CA HT</span><strong>' + eur(var6) + '</strong></div>' +
+        '<div class="total-box"><span>Total</span><strong>' + eur(max) + '</strong></div>' +
+      '</div>' +
+    '</div>' +
+    '<p style="color:#8b919b;font-size:13px;margin-top:14px">Estimation : CA HT = CA TTC ÷ 1,10. Cumul des événements du mois en cours.</p>';
+}
 function render() {
   if (data.active >= data.tabs.length) data.active = 0;
   const tab = data.tabs[data.active];
@@ -999,9 +1038,10 @@ function render() {
   if (tab.hottes) { renderHottes(); return; }
   if (tab.caisse) { renderCaisse(); return; }
   if (tab.inventaire) { renderInventaire(); return; }
-   if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
+  if (tab.formules || tab.name === FORMULES_NAME) { renderFormules(); return; }
   if (tab.ca) { renderCA(); return; }
   if (tab.suivi || tab.name === SUIVI_NAME) { renderSuivi(); return; }
+  if (tab.revenu || tab.name === 'Revenu') { renderRevenu(); return; }
   renderChecklist();
 }
  function renderChecklist() {
