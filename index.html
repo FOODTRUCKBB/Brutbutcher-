@@ -191,13 +191,15 @@
     <button class="btn ghost" id="addCat">+ Catégorie</button>
     <button class="btn ghost" id="resetTab">Tout décocher</button>
     <button class="btn ghost" id="delTab">Supprimer l'onglet</button>
+   <button class="btn" id="eventDone">Événement terminé</button>
   </div>
 </main>
 
 <div class="print-only" id="printArea"></div>
 
 <script>
-const KEY = 'brutbutcher_checklist_v8';
+const KEY = 'brutbutcher_checklist_v9';
+const CRA_KEY = 'brutbutcher_cra_v1';
 const PIN = '0109';
 const INV_KEY = 'brutbutcher_inventaire_v1';
 const CA_KEY = 'brutbutcher_ca_v1';
@@ -221,7 +223,7 @@ const defaultData = {
         { t: 'Bidon pour groupe électrogène sans plomb', c: false }
       ]}
     ]},
-    { name: INVENTAIRE_NAME, cats: [], inventaire: true },
+   { name: INVENTAIRE_NAME, cats: [], inventaire: true },
     { name: 'Équipement', cats: [
       { name: 'Trancheuses', items: [
         { t: 'Bloc de découpe 1', c: false },
@@ -295,7 +297,8 @@ const defaultData = {
     { name: CAISSE_NAME, cats: [], caisse: true },
     { name: SUIVI_NAME, cats: [], suivi: true },
     { name: FORMULES_NAME, cats: [], formules: true },
-    { name: CA_NAME, cats: [], ca: true }
+    { name: CA_NAME, cats: [], ca: true },
+   { name: 'Revenu', cats: [], revenu: true }
   ]
 };
 
@@ -307,13 +310,17 @@ const INV_ITEMS = [
   { id: 'cup_ketchup', label: 'Cup sauce ketchup', unit: '', step: '1' },
   { id: 'cup_moutarde', label: 'Cup sauce moutarde / miel', unit: '', step: '1' },
   { id: 'pince', label: 'Pince', unit: '', step: '1' },
-  { id: 'serviette', label: 'Serviette', unit: '', step: '1' }
+  { id: 'serviette', label: 'Serviette', unit: '', step: '1' },
+  { id: 'pain', label: 'Pain', unit: '', step: '1' }
+];
+const OFFERT_ITEMS = [
+  { id: 'pave_frites', label: 'Pavés frites offerts' },
+  { id: 'grandes_frites', label: 'Grandes frites offertes' }
 ];
 const CRA_ITEMS = [
   { id: 'pave_frites', label: 'Pavé frites', prix: 15 },
   { id: 'grandes_frites', label: 'Grandes frites', prix: 6 }
 ];
-
 const DENOMS = [
   { label: '1 centime', v: 0.01 }, { label: '2 centimes', v: 0.02 },
   { label: '5 centimes', v: 0.05 }, { label: '10 centimes', v: 0.10 },
@@ -335,6 +342,10 @@ try { data = JSON.parse(localStorage.getItem(KEY)) || defaultData; }
 catch (e) { data = defaultData; }
 if (!data.caisseQty) data.caisseQty = {};
 if (!data.caisseOfferts) data.caisseOfferts = {};
+ if (!data.caisseDebut) data.caisseDebut = {};
+if (!data.caisseFin) data.caisseFin = {};
+if (!data.caVendus) data.caVendus = {};
+if (!data.caEvent) data.caEvent = { nom: '', date: '' }; 
 /* Données inventaire et CA, séparées pour ne pas être effacées par "Réinitialiser" */
 let inv;
 try { inv = JSON.parse(localStorage.getItem(INV_KEY)) || {}; } catch (e) { inv = {}; }
@@ -353,6 +364,7 @@ if (!Array.isArray(suivi.vidanges)) suivi.vidanges = [];
 if (!Array.isArray(suivi.polarite)) suivi.polarite = [];
 if (!Array.isArray(suivi.frigos)) suivi.frigos = [];
 if (!Array.isArray(suivi.hottes)) suivi.hottes = [];
+ if (!Array.isArray(suivi.paves)) suivi.paves = [];
 function saveSuivi() { localStorage.setItem(SUIVI_KEY, JSON.stringify(suivi)); }
 
 // Complète une checklist déjà enregistrée sans remplacer les données existantes.
@@ -406,6 +418,21 @@ function caisseTotal() {
   DENOMS.forEach((d, i) => { tot += (parseInt(data.caisseQty[i]) || 0) * d.v; });
   return Math.round(tot * 100) / 100;
 }
+function caisseTotalOf(obj) {
+  let tot = 0;
+  DENOMS.forEach((d, i) => { tot += (parseInt(obj[i]) || 0) * d.v; });
+  return Math.round(tot * 100) / 100;
+}
+// Espèces utilisées = total début - total fin (ce qui est sorti de la caisse)
+function caisseEcart() {
+  return Math.round((caisseTotalOf(data.caisseDebut) - caisseTotalOf(data.caisseFin)) * 100) / 100;
+}
+function updateCaisseTotals() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = eur(v); };
+  set('totDebut', caisseTotalOf(data.caisseDebut));
+  set('totFin', caisseTotalOf(data.caisseFin));
+  set('totEcart', caisseEcart());
+} 
 
 /* CRA : chiffre d'affaires de la prestation */
 function craTotal() {
@@ -472,44 +499,87 @@ function renderCaisse() {
   document.getElementById('actions').style.display = 'none';
   const content = document.getElementById('content');
   content.innerHTML = '';
-  const wrap = document.createElement('div');
-  wrap.className = 'cat';
-  wrap.innerHTML = '<div class="cat-title"><h3>Comptage de la caisse</h3></div>';
-  content.appendChild(wrap);
+
+  const head = document.createElement('div');
+  head.className = 'cols';
+  head.innerHTML = '<div class="col-title">Pièce / Billet</div><div class="col-title">Début</div><div class="col-title">Fin</div>';
+  content.appendChild(head);
 
   DENOMS.forEach((d, i) => {
     const row = document.createElement('div');
-    row.className = 'caisse-row';
-    const q = parseInt(data.caisseQty[i]) || 0;
+    row.className = 'inv-row';
+    const qd = parseInt(data.caisseDebut[i]) || 0;
+    const qf = parseInt(data.caisseFin[i]) || 0;
     row.innerHTML =
       '<span class="lbl">' + esc(d.label) + '</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (q || '') + '">';
-    const inp = row.querySelector('input');
-    inp.oninput = () => {
-      data.caisseQty[i] = Math.max(0, parseInt(inp.value) || 0);
-      document.getElementById('totalVal').textContent = eur(caisseTotal());
-      save();
-    };
-    wrap.appendChild(row);
+      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (qd || '') + '" data-k="debut">' +
+      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (qf || '') + '" data-k="fin">';
+    row.querySelectorAll('input').forEach(inp => {
+      inp.oninput = () => {
+        const target = inp.dataset.k === 'debut' ? data.caisseDebut : data.caisseFin;
+        target[i] = Math.max(0, parseInt(inp.value) || 0);
+        save(); updateCaisseTotals();
+      };
+    });
+    content.appendChild(row);
   });
 
-  const total = document.createElement('div');
-  total.className = 'total-box';
-  total.innerHTML = '<span>Total</span><strong id="totalVal">' + eur(caisseTotal()) + '</strong>';
-  content.appendChild(total);
+  const tDebut = document.createElement('div');
+  tDebut.className = 'total-box';
+  tDebut.innerHTML = '<span>Total début</span><strong id="totDebut">' + eur(caisseTotalOf(data.caisseDebut)) + '</strong>';
+  content.appendChild(tDebut);
+
+  const tFin = document.createElement('div');
+  tFin.className = 'total-box';
+  tFin.innerHTML = '<span>Total fin</span><strong id="totFin">' + eur(caisseTotalOf(data.caisseFin)) + '</strong>';
+  content.appendChild(tFin);
+
+  const ecart = document.createElement('div');
+  ecart.className = 'total-box';
+  ecart.innerHTML = '<span>Espèces utilisées</span><strong id="totEcart">' + eur(caisseEcart()) + '</strong>';
+  content.appendChild(ecart);
+
   const act = document.createElement('div');
   act.className = 'actions';
   act.innerHTML =
-    '<button class="btn" id="pdfBtn">Générer le PDF</button>' +
+    '<button class="btn" id="pdfCaisse">Générer le PDF</button>' +
     '<button class="btn ghost" id="clearCaisse">Remettre à zéro</button>';
   content.appendChild(act);
 
-  document.getElementById('pdfBtn').onclick = generateCaissePDF;
+  document.getElementById('pdfCaisse').onclick = generateCaissePDF;
   document.getElementById('clearCaisse').onclick = () => {
-    if (confirm('Remettre toute la caisse à zéro ?')) {
-          data.caisseQty = {};
-      save(); render(); 
+    if (confirm('Remettre toute la caisse (début et fin) à zéro ?')) {
+      data.caisseDebut = {}; data.caisseFin = {};
+      save(); render();
     }
+  };
+}
+function caisseTotalFin() {
+  let tot = 0;
+  DENOMS.forEach((d, i) => { tot += (parseInt((data.caisseFin || {})[i]) || 0) * d.v; });
+  return Math.round(tot * 100) / 100;
+}
+
+/* Écart par dénomination : début - fin = billets/pièces utilisés */
+function caisseEcartDetail() {
+  return DENOMS.map((d, i) => {
+    const diff = (parseInt(data.caisseQty[i]) || 0) - (parseInt((data.caisseFin || {})[i]) || 0);
+    return { label: d.label, qty: diff, montant: Math.round(diff * d.v * 100) / 100 };
+  }).filter(x => x.qty !== 0);
+}
+
+function updateCaisseTotals() {
+  const d = document.getElementById('totDebut');
+  if (!d) return;
+  const debut = caisseTotal(), fin = caisseTotalFin();
+  const ecart = Math.round((debut - fin) * 100) / 100;
+  d.textContent = eur(debut);
+  document.getElementById('totFin').textContent = eur(fin);
+  document.getElementById('totEcart').textContent = eur(ecart);
+  document.getElementById('ecartDetail').innerHTML = caisseEcartDetail().map(x =>
+    '<div class="hist-row"><span>' + esc(x.label) + '</span><span>' + (x.qty > 0 ? '−' : '+') + Math.abs(x.qty) + ' (' + eur(Math.abs(x.montant)) + ')</span></div>'
+  ).join('');
+}
   };
 }
 function renderInventaire() {
@@ -530,11 +600,11 @@ function renderInventaire() {
 
   const t1 = document.createElement('div');
   t1.className = 'section-title';
-  t1.textContent = 'Inventaire';
+  t1.textContent = 'Réception / Transfert';
   content.appendChild(t1);
   const head = document.createElement('div');
   head.className = 'cols';
-  head.innerHTML = '<div class="col-title">Article</div><div class="col-title">Début</div><div class="col-title">Fin</div>';
+  head.innerHTML = '<div class="col-title">Article</div><div class="col-title">Réception</div><div class="col-title">Transfert</div>';
   content.appendChild(head);
 
   INV_ITEMS.forEach(it => {
@@ -542,44 +612,18 @@ function renderInventaire() {
     row.className = 'inv-row';
     row.innerHTML =
       '<span class="lbl">' + esc(it.label) + (it.unit ? ' (' + it.unit + ')' : '') + '</span>' +
-      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Début" value="' + (inv.debut[it.id] ?? '') + '" data-k="debut">' +
-      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Fin" value="' + (inv.fin[it.id] ?? '') + '" data-k="fin">';
+      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Reçu" value="' + (inv.debut[it.id] ?? '') + '" data-k="debut">' +
+      '<input type="number" step="' + it.step + '" inputmode="decimal" placeholder="Retour" value="' + (inv.fin[it.id] ?? '') + '" data-k="fin">';
     row.querySelectorAll('input').forEach(inp => {
       inp.oninput = () => { inv[inp.dataset.k][it.id] = inp.value; saveInv(); };
     });
     content.appendChild(row);
   });
 
-  const t2 = document.createElement('div');
-  t2.className = 'section-title';
-  t2.textContent = 'CRA (formules vendues)';
-  content.appendChild(t2);
-
-  CRA_ITEMS.forEach(c => {
-    const row = document.createElement('div');
-    row.className = 'inv-row';
-    row.innerHTML =
-      '<span class="lbl">' + esc(c.label) + ' (' + c.prix + ' €)</span>' +
-      '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (inv.cra[c.id] ?? '') + '">';
-    row.querySelector('input').oninput = e => { inv.cra[c.id] = e.target.value; saveInv(); updateCraTotal(); };
-    content.appendChild(row);
-  });
-
-  const total = document.createElement('div');
-  total.className = 'total-box';
-  total.innerHTML = '<span>CA</span><strong id="craVal">' + eur(craTotal()) + '</strong>';
-  content.appendChild(total);
-
   const act = document.createElement('div');
   act.className = 'actions';
-  act.innerHTML =
-    '<button class="btn" id="pdfInv">Générer le PDF</button>' +
-    '<button class="btn ghost" id="saveCA">Enregistrer dans CA</button>' +
-    '<button class="btn ghost" id="resetService">Réinitialiser le service</button>';
+  act.innerHTML = '<button class="btn ghost" id="resetService">Réinitialiser le service</button>';
   content.appendChild(act);
-
-  document.getElementById('pdfInv').onclick = generateInventairePDF;
-  document.getElementById('saveCA').onclick = saveCAEntry;
   document.getElementById('resetService').onclick = resetService;
 }
 function updateCraTotal() {
@@ -593,70 +637,16 @@ function restant(id) {
   return d - f;
 }
 
-function generateInventairePDF() {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('fr-FR') + ' à ' +
-    now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const ev = inv.evenement.nom ? esc(inv.evenement.nom) : 'Événement non nommé';
-  const evDate = inv.evenement.date ? new Date(inv.evenement.date).toLocaleDateString('fr-FR') : '';
-
-  let rows = '';
-  INV_ITEMS.forEach(it => {
-    const d = inv.debut[it.id] ?? '';
-    const f = inv.fin[it.id] ?? '';
-    const r = restant(it.id);
-    rows += '<tr><td>' + esc(it.label) + (it.unit ? ' (' + it.unit + ')' : '') + '</td>' +
-      '<td class="r">' + (d === '' ? '-' : d) + '</td>' +
-      '<td class="r">' + (f === '' ? '-' : f) + '</td>' +
-      '<td class="r">' + (d === '' || f === '' ? '-' : r.toString().replace('.', ',')) + '</td></tr>';
-  });
-
-  let craRows = '';
-  CRA_ITEMS.forEach(c => {
-    const q = num(inv.cra[c.id]);
-    craRows += '<tr><td>' + esc(c.label) + ' (' + c.prix + ' €)</td><td class="r">' + q + '</td><td class="r">' + eur(q * c.prix) + '</td></tr>';
-  });
-
-  document.getElementById('printArea').innerHTML =
-    '<h1>Brut Butcher - Récapitulatif événement</h1>' +
-    '<p>' + ev + (evDate ? ' - ' + evDate : '') + '<br>Édité le ' + dateStr + '</p>' +
-    '<h2>Inventaire</h2>' +
-    '<table><thead><tr><th>Article</th><th class="r">Début</th><th class="r">Fin</th><th class="r">Restant</th></tr></thead>' +
-    '<tbody>' + rows + '</tbody></table>' +
-    '<h2>CRA</h2>' +
-    '<table><thead><tr><th>Formule</th><th class="r">Vendus</th><th class="r">Montant</th></tr></thead>' +
-    '<tbody>' + craRows + '</tbody></table>' +
-    '<div class="tot">CHIFFRE D\'AFFAIRES : ' + eur(craTotal()) + '</div>';
-  window.print();
-}
-
-/* Enregistre le CA de l'événement dans l'historique */
-function saveCAEntry() {
-  if (!inv.evenement.nom && !inv.evenement.date) {
-    alert("Renseignez le nom et la date de l'événement d'abord.");
-    return;
-  }
-  caHist.push({
-    nom: inv.evenement.nom || 'Sans nom',
-    date: inv.evenement.date || new Date().toISOString().slice(0, 10),
-    ca: craTotal()
-  });
-  saveCA();
-  alert('CA enregistré : ' + eur(craTotal()));
-}
-
-/* Remet l'inventaire fin en début, décoche la checklist, garde le CA */
 function resetService() {
   if (!confirm("Réinitialiser le service ? La checklist sera décochée, l'inventaire fin deviendra l'inventaire début et le CRA sera vidé.")) return;
   const newDebut = {};
   INV_ITEMS.forEach(it => { newDebut[it.id] = inv.fin[it.id] ?? ''; });
   inv.debut = newDebut;
   inv.fin = {};
-  inv.cra = {};
   inv.evenement = { nom: '', date: '' };
   saveInv();
   data.tabs.forEach(t => (t.cats || []).forEach(c => c.items.forEach(i => i.c = false)));
-  data.caisseQty = {};
+  data.caisseDebut = {}; data.caisseFin = {};
   save();
   render();
 }
@@ -725,18 +715,25 @@ function generateCaissePDF() {
     now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   let rows = '';
   DENOMS.forEach((d, i) => {
-    const q = parseInt(data.caisseQty[i]) || 0;
-    if (q > 0) {
-      rows += '<tr><td>' + esc(d.label) + '</td><td class="r">' + q + '</td><td class="r">' + eur(q * d.v) + '</td></tr>';
+    const qd = parseInt(data.caisseDebut[i]) || 0;
+    const qf = parseInt(data.caisseFin[i]) || 0;
+    const ecart = qd - qf;
+    if (qd > 0 || qf > 0) {
+      rows += '<tr><td>' + esc(d.label) + '</td>' +
+        '<td class="r">' + qd + '</td>' +
+        '<td class="r">' + qf + '</td>' +
+        '<td class="r">' + (ecart > 0 ? ecart : ecart) + '</td></tr>';
     }
   });
-  if (!rows) rows = '<tr><td colspan="3">Aucune quantité saisie</td></tr>';
+  if (!rows) rows = '<tr><td colspan="4">Aucune quantité saisie</td></tr>';
   document.getElementById('printArea').innerHTML =
-    '<h1>Brut Butcher - Fond de caisse</h1>' +
-    '<p>Établi le ' + dateStr + '</p>' +
-    '<table><thead><tr><th>Pièce / Billet</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead>' +
+    '<h1>Brut Butcher - Comptage caisse</h1>' +
+    '<p>Édité le ' + dateStr + '</p>' +
+    '<table><thead><tr><th>Pièce / Billet</th><th class="r">Début</th><th class="r">Fin</th><th class="r">Utilisé</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>' +
-    '<div class="tot">TOTAL CAISSE : ' + eur(caisseTotal()) + '</div>';
+    '<div class="tot">Total début : ' + eur(caisseTotalOf(data.caisseDebut)) + '<br>' +
+    'Total fin : ' + eur(caisseTotalOf(data.caisseFin)) + '<br>' +
+    'Espèces utilisées : ' + eur(caisseEcart()) + '</div>';
   window.print();
 }
 
@@ -793,12 +790,10 @@ function renderSuivi() {
       { name: 'date', label: 'Date', type: 'date', required: true },
       { name: 'cuve1', label: 'Cuve 1 — date vidange', type: 'date' },
       { name: 'cuve2', label: 'Cuve 2 — date vidange', type: 'date' },
-      { name: 'eteint1', label: 'Cuve 1 éteinte', type: 'checkbox' },
-      { name: 'eteint2', label: 'Cuve 2 éteinte', type: 'checkbox' },
       { name: 'nettoyageDate', label: 'Date nettoyage', type: 'date' }
     ], suivi.vidanges, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — ' +
-      (e.eteint1 ? 'Cuve 1 : <em>ÉTEINTE</em>' : 'Cuve 1 : ' + escHtml(displayDate(e.cuve1) || '—')) + ' · ' +
-      (e.eteint2 ? 'Cuve 2 : <em>ÉTEINTE</em>' : 'Cuve 2 : ' + escHtml(displayDate(e.cuve2) || '—')) +
+      ('Cuve 1 : ' + escHtml(displayDate(e.cuve1) || '—')) + ' · ' +
+      ('Cuve 2 : ' + escHtml(displayDate(e.cuve2) || '—')) +
       ' · Nettoyage : ' + escHtml(displayDate(e.nettoyageDate) || '—')) +
        section('Polarité & degré d’huile', 'polariteForm', [
       { name: 'date', label: 'Date', type: 'date', required: true },
@@ -806,6 +801,8 @@ function renderSuivi() {
       { name: 'degre1', label: 'Cuve 1 — degré', placeholder: 'Degré' },
       { name: 'polarite2', label: 'Cuve 2 — polarité', placeholder: 'Polarité' },
       { name: 'degre2', label: 'Cuve 2 — degré', placeholder: 'Degré' }
+            { name: 'eteint1', label: 'Cuve 1 éteinte', type: 'checkbox' },
+      { name: 'eteint2', label: 'Cuve 2 éteinte', type: 'checkbox' }  
     ], suivi.polarite, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — Cuve 1 : polarité ' +
       escHtml(e.polarite1 || '—') + ', degré ' + escHtml(e.degre1 || '—') + ' · Cuve 2 : polarité ' +
       escHtml(e.polarite2 || '—') + ', degré ' + escHtml(e.degre2 || '—')) +
@@ -817,7 +814,13 @@ function renderSuivi() {
       { name: 'eteint2', label: 'Frigo 2 éteint', type: 'checkbox' }
     ], suivi.frigos, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — ' +
       (e.eteint1 ? 'Frigo 1 : <em>ÉTEINT</em>' : 'Frigo 1 : ' + escHtml(e.frigo1 || '—') + ' °C') + ' · ' +
-      (e.eteint2 ? 'Frigo 2 : <em>ÉTEINT</em>' : 'Frigo 2 : ' + escHtml(e.frigo2 || '—') + ' °C'))
+      (e.eteint2 ? 'Frigo 2 : <em>ÉTEINT</em>' : 'Frigo 2 : ' + escHtml(e.frigo2 || '—') + ' °C'))+
+        section('Températures pavé', 'pavesForm', [
+      { name: 'date', label: 'Date', type: 'date', required: true },
+      { name: 'restaurant', label: 'Température pavé — restaurant (départ)', placeholder: '°C' },
+      { name: 'foodtruck', label: 'Température pavé — food truck (arrivée)', placeholder: '°C' }
+    ], suivi.paves, e => '<strong>' + escHtml(displayDate(e.date)) + '</strong> — Restaurant : ' +
+      escHtml(e.restaurant || '—') + ' °C · Food truck : ' + escHtml(e.foodtruck || '—') + ' °C')
     '<div class="actions"><button class="btn ghost" id="generateSuiviPDF">Générer PDF</button></div>';
   const pdfWrap = document.createElement('div');
   pdfWrap.className = 'actions';
@@ -841,14 +844,15 @@ function renderSuivi() {
   };
   bindForm('vidangeForm', 'vidanges', ['date','cuve1','cuve2','eteint1','eteint2','nettoyageDate']);
   bindForm('polariteForm', 'polarite', ['date','polarite1','degre1','polarite2','degre2']);
-  bindForm('frigosForm', 'frigos', ['date','frigo1','frigo2','eteint1','eteint2']);  
+  bindForm('frigosForm', 'frigos',['date','polarite1','degre1','polarite2','degre2','eteint1','eteint2'] );  
+   bindForm('pavesForm', 'paves', ['date','restaurant','foodtruck']);
   
   content.querySelectorAll('[data-del]').forEach(button => {
     button.onclick = () => {
       if (!editing) return;
       const container = button.closest('.suivi-section');
       const sectionIndex = Array.from(content.querySelectorAll('.suivi-section')).indexOf(container);
-      const key = ['vidanges', 'polarite', 'frigos', 'hottes'][sectionIndex];
+      const key = ['vidanges', 'polarite', 'frigos', 'paves', 'hottes'][sectionIndex];
       const ordered = sortedEntries(suivi[key]);
       const rowIndex = Number(button.dataset.del);
       const target = ordered[rowIndex];
@@ -916,6 +920,7 @@ function renderHottes() {
     table('Vidange huile', ['Date', 'Cuve 1', 'Cuve 2', 'Nettoyage — date'], rowsVidange) +
     table('Polarité & degré d’huile', ['Date', 'Cuve 1 — polarité', 'Cuve 1 — degré', 'Cuve 2 — polarité', 'Cuve 2 — degré'], rowsPolarite) +
     table('Températures frigos', ['Date', 'Frigo 1 (°C)', 'Frigo 2 (°C)'], rowsFrigos) +
+    table('Températures pavé', ['Date', 'Restaurant (°C)', 'Food truck (°C)'], sortedEntries(suivi.paves).map(e => [displayDate(e.date), e.restaurant, e.foodtruck])) +              
     
     '<script>window.onload=function(){window.print();};<\/script></body></html>');
   w.document.close();
@@ -943,40 +948,45 @@ function generateCAPDF() {
     '</tbody></table><div class="tot">TOTAL : ' + eur(total) + '</div><script>window.onload=function(){window.print();};<\/script></body></html>');
   w.document.close();
 } 
- function renderFormules() {
+function renderFormules() {
   document.getElementById('alert').innerHTML = '';
   document.getElementById('actions').style.display = 'none';
   const content = document.getElementById('content');
   content.innerHTML = '';
 
-  const h = document.createElement('div');
-  h.className = 'section-title';
-  h.textContent = 'CA JOUR';
-  content.appendChild(h);
+  const ev = document.createElement('div');
+  ev.className = 'cat';
+  ev.innerHTML =
+    '<div class="cat-title"><h3>Événement</h3></div>' +
+    '<div class="caisse-row"><span class="lbl">Nom</span><input class="txt-input" id="caNom" value="' + htmlEscape(data.caEvent.nom) + '"></div>' +
+    '<div class="caisse-row"><span class="lbl">Date</span><input type="date" class="txt-input" id="caDate" value="' + htmlEscape(data.caEvent.date) + '"></div>';
+  content.appendChild(ev);
+  document.getElementById('caNom').oninput = e => { data.caEvent.nom = e.target.value; save(); };
+  document.getElementById('caDate').oninput = e => { data.caEvent.date = e.target.value; save(); };
 
-  const vendTitle = document.createElement('div');
-  vendTitle.className = 'section-title';
-  vendTitle.textContent = 'Formules vendues';
-  content.appendChild(vendTitle);
+  const t1 = document.createElement('div');
+  t1.className = 'section-title';
+  t1.textContent = 'Formules vendues';
+  content.appendChild(t1);
 
   CRA_ITEMS.forEach(item => {
     const row = document.createElement('div');
     row.className = 'caisse-row';
-    const q = parseInt(inv.cra[item.id]) || 0;
+    const q = parseInt(data.caVendus[item.id]) || 0;
     row.innerHTML =
       '<span class="lbl">' + esc(item.label) + ' (' + item.prix + ' €)</span>' +
       '<input type="number" inputmode="numeric" min="0" placeholder="0" value="' + (q || '') + '">';
     row.querySelector('input').oninput = e => {
-      inv.cra[item.id] = Math.max(0, parseInt(e.target.value) || 0);
-      saveInv();
+      data.caVendus[item.id] = Math.max(0, parseInt(e.target.value) || 0);
+      save(); updateFormulesTotal();
     };
     content.appendChild(row);
   });
 
-  const offTitle = document.createElement('div');
-  offTitle.className = 'section-title';
-  offTitle.textContent = 'Formules offertes';
-  content.appendChild(offTitle);
+  const t2 = document.createElement('div');
+  t2.className = 'section-title';
+  t2.textContent = 'Formules offertes';
+  content.appendChild(t2);
 
   OFFERT_ITEMS.forEach(item => {
     const row = document.createElement('div');
@@ -992,20 +1002,56 @@ function generateCAPDF() {
     content.appendChild(row);
   });
 
+  const total = document.createElement('div');
+  total.className = 'total-box';
+  total.innerHTML = '<span>CA</span><strong id="formulesVal">' + eur(formulesTotal()) + '</strong>';
+  content.appendChild(total);
+
   const act = document.createElement('div');
   act.className = 'actions';
-  act.innerHTML = '<button class="btn" id="pdfFormules">Générer PDF</button>';
+  act.innerHTML =
+    '<button class="btn" id="pdfFormules">Générer PDF</button>' +
+    '<button class="btn ghost" id="saveCAJour">Enregistrer dans CA</button>';
   content.appendChild(act);
   document.getElementById('pdfFormules').onclick = generateFormulesPDF;
+  document.getElementById('saveCAJour').onclick = saveCAFromJour;
+}
+function formulesTotal() {
+  let tot = 0;
+  CRA_ITEMS.forEach(c => { tot += (parseInt(data.caVendus[c.id]) || 0) * c.prix; });
+  return Math.round(tot * 100) / 100;
+}
+ function saveCAFromJour() {
+  if (!data.caEvent.nom && !data.caEvent.date) {
+    alert("Renseigne le nom et la date de l'événement d'abord.");
+    return;
+  }
+  caHist.push({
+    nom: data.caEvent.nom || 'Sans nom',
+    date: data.caEvent.date || dateToday(),
+    ca: formulesTotal()
+  });
+  saveCA();
+  alert('CA enregistré : ' + eur(formulesTotal()));
+}
+function updateFormulesTotal() {
+  const el = document.getElementById('formulesVal');
+  if (el) el.textContent = eur(formulesTotal());
 }
 
+function updateCaTotal() {
+  const el = document.getElementById('caTotVal');
+  if (el) el.textContent = eur(caTotal());
+} 
 function generateFormulesPDF() {
   const now = new Date();
   const dateStr = now.toLocaleDateString('fr-FR') + ' à ' +
     now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const evNom = data.caEvent.nom ? esc(data.caEvent.nom) : 'Événement non nommé';
+  const evDate = data.caEvent.date ? displayDate(data.caEvent.date) : '';
   let rowsV = '', rowsO = '';
   CRA_ITEMS.forEach(c => {
-    const q = parseInt(inv.cra[c.id]) || 0;
+    const q = parseInt(data.caVendus[c.id]) || 0;
     rowsV += '<tr><td>' + esc(c.label) + '</td><td class="r">' + q + '</td><td class="r">' + eur(q * c.prix) + '</td></tr>';
   });
   OFFERT_ITEMS.forEach(o => {
@@ -1014,13 +1060,15 @@ function generateFormulesPDF() {
   });
   document.getElementById('printArea').innerHTML =
     '<h1>Brut Butcher - CA JOUR</h1>' +
-    '<p>Édité le ' + dateStr + '</p>' +
+    '<p>' + evNom + (evDate ? ' - ' + evDate : '') + '<br>Édité le ' + dateStr + '</p>' +
     '<h2>Formules vendues</h2>' +
     '<table><thead><tr><th>Formule</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead><tbody>' + rowsV + '</tbody></table>' +
     '<h2>Formules offertes</h2>' +
-    '<table><thead><tr><th>Formule</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead><tbody>' + rowsO + '</tbody></table>';
+    '<table><thead><tr><th>Formule</th><th class="r">Quantité</th><th class="r">Montant</th></tr></thead><tbody>' + rowsO + '</tbody></table>' +
+    '<div class="tot">CHIFFRE D\'AFFAIRES : ' + eur(formulesTotal()) + '</div>';
   window.print();
 }
+
 function render() {
   if (data.active >= data.tabs.length) data.active = 0;
   const tab = data.tabs[data.active];
@@ -1100,6 +1148,15 @@ document.getElementById('delTab').onclick = () => {
   if (confirm('Supprimer cet onglet ?')) {
     data.tabs.splice(data.active, 1); data.active = 0; save(); render();
   }
+};
+ document.getElementById('eventDone').onclick = () => {
+  if (!confirm("Décocher Mise en route, Équipement, Mise en place, Propreté et Formulaire, et remettre la caisse à zéro ?")) return;
+  const names = ['Mise en route', 'Équipement', 'Mise en place', 'Propreté', 'Formulaire'];
+  data.tabs.forEach(t => {
+    if (names.includes(t.name)) (t.cats || []).forEach(c => c.items.forEach(i => i.c = false));
+  });
+  data.caisseQty = {}; data.caisseFin = {};
+  save(); render();
 };
 
 /* ===== Démarrage ===== */
