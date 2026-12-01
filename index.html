@@ -1011,7 +1011,7 @@ function generateFormulesPDF() {
     '<div class="tot">CHIFFRE D\'AFFAIRES : ' + eur(formulesTotal()) + '</div>';
   window.print();
 }
-const SMIC_NET = 1426; // à ajuster à la valeur en vigueur
+const SMIC_NET = 1501; // SMIC net au 1er décembre 2026
 const TVA_RESTO = 0.10; // estimation : CA HT = CA TTC / 1,10
 
 function caHTMois(monthStr) {
@@ -1020,24 +1020,49 @@ function caHTMois(monthStr) {
     .reduce((s, e) => s + (num(e.ca) / (1 + TVA_RESTO)), 0);
 }
 
+let revenuMois = null; // mois sélectionné (AAAA-MM), null = mois courant
+
+function moisDisponibles() {
+  const now = new Date();
+  const courant = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const set = new Set([courant]);
+  caHist.forEach(e => { if (e.date) set.add(e.date.slice(0, 7)); });
+  return Array.from(set).sort().reverse();
+}
+
 function renderRevenu() {
   document.getElementById('alert').innerHTML = '';
   document.getElementById('actions').style.display = 'none';
   const content = document.getElementById('content');
 
-  const now = new Date();
-  const monthStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-  const label = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-  const caHT = Math.round(caHTMois(monthStr) * 100) / 100;
+  const mois = moisDisponibles();
+  if (!revenuMois || !mois.includes(revenuMois)) revenuMois = mois[0];
 
+  const [annee, m] = revenuMois.split('-');
+  const label = new Date(Number(annee), Number(m) - 1, 1)
+    .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+  const caHT = Math.round(caHTMois(revenuMois) * 100) / 100;
+  const nbEvents = caHist.filter(e => e.date && e.date.slice(0, 7) === revenuMois).length;
   const var4 = Math.round(caHT * 0.04 * 100) / 100;
   const var6 = Math.round(caHT * 0.06 * 100) / 100;
   const min = Math.round((SMIC_NET + var4) * 100) / 100;
   const max = Math.round((SMIC_NET + var6) * 100) / 100;
 
+  const options = mois.map(v => {
+    const [y, mm] = v.split('-');
+    const l = new Date(Number(y), Number(mm) - 1, 1)
+      .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return '<option value="' + v + '"' + (v === revenuMois ? ' selected' : '') + '>' + esc(l) + '</option>';
+  }).join('');
+
   content.innerHTML =
+    '<div class="caisse-row"><span class="lbl">Mois</span>' +
+      '<select id="revenuSelect" style="flex:1;background:#1b1f26;border:1px solid #2a2f38;color:#f2ede4;padding:10px;font:16px Oswald,sans-serif">' +
+      options + '</select></div>' +
     '<div class="section-title">Revenus — ' + esc(label) + '</div>' +
-    '<div class="caisse-row"><span class="lbl">CA HT du mois (estimé)</span><strong>' + eur(caHT) + '</strong></div>' +
+    '<div class="caisse-row"><span class="lbl">Événements</span><strong>' + nbEvents + '</strong></div>' +
+    '<div class="caisse-row"><span class="lbl">CA HT (estimé)</span><strong>' + eur(caHT) + '</strong></div>' +
     '<div class="caisse-row"><span class="lbl">Salaire SMIC net de base</span><strong>' + eur(SMIC_NET) + '</strong></div>' +
     '<div class="cols" style="margin-top:14px">' +
       '<div class="cat"><div class="cat-title"><h3>Cas minimum</h3></div>' +
@@ -1049,7 +1074,12 @@ function renderRevenu() {
         '<div class="total-box"><span>Total</span><strong>' + eur(max) + '</strong></div>' +
       '</div>' +
     '</div>' +
-    '<p style="color:#8b919b;font-size:13px;margin-top:14px">Estimation : CA HT = CA TTC ÷ 1,10. Cumul des événements du mois en cours.</p>';
+    '<p style="color:#8b919b;font-size:13px;margin-top:14px">Estimation : CA HT = CA TTC ÷ 1,10.</p>';
+
+  document.getElementById('revenuSelect').onchange = e => {
+    revenuMois = e.target.value;
+    renderRevenu();
+  };
 }
  function renderRevenuLock() {
   document.getElementById('alert').innerHTML = '';
